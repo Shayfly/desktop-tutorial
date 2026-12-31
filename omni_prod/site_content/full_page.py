@@ -1668,16 +1668,22 @@ EMBLEM_JS = r"""(name) => { const head = document.querySelector('[data-148-part=
   const typed = new Set([...'\u00A9\u00AE\u2122\uFE0F\u200D', ...(name || '')]);
   // a strip before the name (a phone, a rating) is not the name; a node holding only words of the declared name is a part of it
   const words = (t) => [...t].filter(c => typed.has(c) || !PICTOGRAPH.test(c)).join('').replace(/\s+/g, ' ').trim();
-  const part = (t) => { const w = words(t); return !!name && /\p{L}/u.test(w) && (' ' + name + ' ').includes(' ' + w + ' '); };
-  const whole = (t) => !!name && (' ' + words(t) + ' ').includes(' ' + name + ' ');
+  const full = (' ' + (name || '') + ' ').toLowerCase();                          // NOGA is Noga
+  const part = (t) => { const w = words(t).toLowerCase(); return !!name && /\p{L}/u.test(w) && full.includes(' ' + w + ' '); };
+  const whole = (t) => !!name && (' ' + words(t) + ' ').toLowerCase().includes(full);
+  const reading = (t) => /\d[\d\s().+-]{5,}\d|\d[.,]\d|\d\s*\/\s*5|[\u2605\u2B50]{3}/u.test(t) || (/[\u2605\u2606\u2B50]/u.test(t) && /\d/.test(t));  // a phone, a rating
+  const aside = 'button, nav, label, summary, [role="dialog"], [data-148-panel], svg';
   let el = head.querySelector('[data-148-brand]');
   if (!el) { const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT), texts = [];
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const at = node.parentElement;
-      if (node.textContent.trim().length > 1 && seen(at) && !at.closest('button, nav, label, summary, [role="dialog"], [data-148-panel], svg')) texts.push(node); }
-    // the brand is the first text that reads as the declared name, else the first text
-    const brand = texts.find(n => part(n.textContent)) || texts.find(n => whole(n.textContent)) || texts[0];
-    el = brand && brand.parentElement; }
+      if (node.textContent.trim().length > 1 && seen(at) && !at.closest(aside)) texts.push(node); }
+    const logos = [...head.querySelectorAll('img[alt]')].filter(i => i.alt.trim() && seen(i) && !i.closest(aside));
+    // the brand: a text that reads as the declared name, else a logo file, else the first text that is words and no phone or rating
+    const named = texts.find(n => part(n.textContent)) || texts.find(n => whole(n.textContent));
+    const logo = !named && (logos.find(i => part(i.alt) || whole(i.alt)) || logos.find(i => i.parentElement === head || !reading(i.parentElement.textContent)));
+    const first = named || (!logo && texts.find(n => /\p{L}/u.test(n.textContent) && !reading(n.textContent)));
+    el = logo || (first ? first.parentElement : null); }
   if (!el) return null;
   const inner = el.closest('a') || el;
   let box = inner;
@@ -1687,7 +1693,7 @@ EMBLEM_JS = r"""(name) => { const head = document.querySelector('[data-148-part=
   const said = (s) => { const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT); let out = '';
     for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest('svg')) out += ' ' + n.textContent;
     return out.replace(/\s+/g, ' ').trim(); };
-  const strip = (s) => !s.contains(el) && !el.contains(s) && /[\p{L}\p{N}]{2}/u.test(said(s)) && !part(said(s)) && !whole(said(s));
+  const strip = (s) => !s.contains(el) && !el.contains(s) && (/[\p{L}\p{N}]{2}/u.test(said(s)) || reading(said(s))) && !part(said(s)) && !whole(said(s));
   const beside = [box.previousElementSibling, box.nextElementSibling, ...(box === inner ? [] : box.children)].filter(s => s && strip(s));
   const near = [box, ...box.querySelectorAll('*')];
   for (const side of [box.previousElementSibling, box.nextElementSibling])

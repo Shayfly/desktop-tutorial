@@ -286,18 +286,21 @@ def header_scan(page):
     found = {}
     top = page.evaluate("document.documentElement.scrollHeight - innerHeight")
     high = page.evaluate("innerHeight")
-    def at(y):
+    def at(y, wait):
         page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", y)
-        page.wait_for_timeout(60)                     # a scroll handler runs in the next frame; a finding is read twice
+        page.wait_for_timeout(wait)                   # 60 ms: a scroll handler runs in the next frame; a finding is read twice
 
     places = sorted({min(v, max(top, 0)) for v in [8, 40, 100, 180, 280, 400, 550, 700] + [high * k // 2 for k in range(2, 13)]})
-    barred = page.evaluate(HAS_BAR)
+    barred, wait = page.evaluate(HAS_BAR), 60
     if not barred and page.evaluate("!!document.querySelector('script, [onload], [onscroll]')"):
-        for y in (places[0], places[len(places) // 2], places[-1]):     # a script may pin the header only once it scrolls
-            at(y)
-            barred = barred or page.evaluate(HAS_BAR)
+        wait = 150                                    # a script may pin the header only mid-way, or after a debounce
+        for y in places:
+            at(y, wait)
+            if page.evaluate(HAS_BAR):
+                barred = True
+                break
     for y in places if barred else ():                             # the full walk costs seconds: only where there is a bar
-        at(y)
+        at(y, wait)
         if page.evaluate(HEADER_AUDIT):
             page.wait_for_timeout(700)
             for hit in page.evaluate(HEADER_AUDIT):

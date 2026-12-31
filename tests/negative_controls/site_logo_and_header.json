@@ -543,8 +543,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "texts.find(n => part(n.textContent)) || texts.find(n => whole(n.textContent)) || texts[0]",
-     "new": "texts[0]"
+     "old": "const named = texts.find(n => part(n.textContent)) || texts.find(n => whole(n.textContent));",
+     "new": "const named = texts[0];"
     }
    ],
    "targets": [
@@ -623,8 +623,8 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "for y in (places[0], places[len(places) // 2], places[-1]):",
-     "new": "for y in (0,):"
+     "old": "!!document.querySelector('script, [onload], [onscroll]')",
+     "new": "false"
     }
    ],
    "targets": [
@@ -632,6 +632,86 @@
    ],
    "expect_failed": [
     "test_a_header_that_a_script_pins_only_on_scroll_is_still_checked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a header pinned only mid-way is missed by a look at the start, the middle and the end",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        for y in places:\n            at(y, wait)\n            if page.evaluate(HAS_BAR):",
+     "new": "        for y in (places[0], places[len(places) // 2], places[-1]):\n            at(y, wait)\n            if page.evaluate(HAS_BAR):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_header_pinned_after_a_debounce_or_only_mid_way_is_still_checked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the wait is shorter than a debounced scroll pin",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "wait = 150 ",
+     "new": "wait = 60 "
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_header_pinned_after_a_debounce_or_only_mid_way_is_still_checked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a phone or a rating is taken for the brand when no text reads as the name",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "const first = named || (!logo && texts.find(n => /\\p{L}/u.test(n.textContent) && !reading(n.textContent)));",
+     "new": "const first = named || (!logo && texts[0]);"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_or_rating_is_never_taken_for_the_brand"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "a logo file is not the brand, so a strip's text is",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "el = logo || (first ? first.parentElement : null); }",
+     "new": "el = first ? first.parentElement : (texts[0] && texts[0].parentElement); }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_or_rating_is_never_taken_for_the_brand"
    ],
    "envs": [
     "browser"

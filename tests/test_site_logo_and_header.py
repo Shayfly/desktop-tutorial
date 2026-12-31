@@ -209,6 +209,14 @@ class NothingPaintsOverTheTopBar(unittest.TestCase):
         found = self.covered(page, 'mobile')
         self.assertTrue(found and 'is painted over' in found[0]['detail'], found)
 
+    def test_a_header_pinned_after_a_debounce_or_only_mid_way_is_still_checked(self):
+        body = 'const h=document.querySelector("header"),set=(on)=>{h.style.position=on?"fixed":"static";h.style.width="100%";h.style.top="0"};'
+        for script in ('let t;addEventListener("scroll",()=>{clearTimeout(t);t=setTimeout(()=>set(scrollY>0),100)})',
+                       'addEventListener("scroll",()=>set(scrollY>150&&scrollY<300))'):
+            page = COVERED.replace('header{position:sticky;top:0;', 'header{').replace('</body>', f'<script>{body}{script}</script></body>')
+            found = self.covered(page, 'mobile')
+            self.assertTrue(found and 'is painted over' in found[0]['detail'], (script, found))
+
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
         return [f for f in report['findings'] if f['kind'] == 'header_covered']
@@ -284,6 +292,17 @@ class NoEmblemBesideTheName(unittest.TestCase):
         for header in (strip + name, name + strip, f'<div>{strip}{name}</div>', '<span>★ 4.9 לנוגה בגוגל</span>' + name):
             self.assertIsNone(self.marks(header + nav), header)
         self.assertEqual(self.marks(f'<div>{icon}{name}</div>' + nav), 'a <svg>')
+
+    def test_a_phone_or_rating_is_never_taken_for_the_brand(self):
+        nav, icon = '<nav><a href="#a">שיעורים</a></nav>', '<svg width="16" height="16"><circle cx="8" cy="8" r="6"/></svg>'
+        phone, stars = f'<div>{icon}<span>📞 050-1234567</span></div>', f'<div>{icon}<span>★ 4.9</span></div>'
+        logo = '<a href="#top"><img alt="נוגה" width="80" height="24" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>'
+        for header, name in ((stars + '<a href="#top">Noga</a>', 'נוגה'), ('<span>★ 4.9</span><a href="#top">Noga</a>', 'נוגה'),
+                             (phone + '<a href="#top">קפה־נוגה</a>', 'קפה "נוגה"'), (stars + '<a href="#top">Noga</a>', 'NOGA'),
+                             (phone + logo, 'נוגה'), ('<span>📞 050-1234567</span>' + logo, 'נוגה'), (phone + logo, ''),
+                             (phone + '<a href="#top">נוגה</a>', ''), (stars + '<a href="#top">נוגה</a>', '')):
+            self.assertIsNone(self.marks(header + nav, name), (header, name))
+        self.assertEqual(self.marks(phone + '<a href="#top">🌸 Noga</a>' + nav, 'נוגה'), 'an emoji or symbol character')
 
     def test_an_emoji_in_a_name_written_differently_is_a_mark(self):
         for written in ('☕ קפה־נוגה', 'קפה-🌸-נוגה', '☕ נוגה קפה'):
