@@ -1,0 +1,94 @@
+{
+  "pr": "visual-edit-e1-review",
+  "sha256": [
+    "tests/test_visual_edit_e1_review.py",
+    "tools/ui_visual_edit/e1_browser_check.py"
+  ],
+  "controls": [
+    {
+      "id": "VE1-R1",
+      "what": "treat the repeated dish marker as sufficient without checking the selected text or attributes",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        matches = narrowed or matches\n",
+          "new": "        matches = matches\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_repeatable_marker_uses_source_anchors_without_inventing_identity"
+      ],
+      "expect_failed": [
+        "test_repeatable_marker_uses_source_anchors_without_inventing_identity"
+      ]
+    },
+    {
+      "id": "VE1-R2",
+      "what": "discard an identifiable heading because the page script added a class",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        return with_classes or (matches if has_content_anchor else [])\n",
+          "new": "        return with_classes\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_browser_text_and_optional_html_end_tags[live-class]"
+      ],
+      "expect_failed": [
+        "test_browser_text_and_optional_html_end_tags[live-class]"
+      ]
+    },
+    {
+      "id": "VE1-R3",
+      "what": "refuse a correctly narrowed source line merely because another same-tag element shares it",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        exact = _legacy_exact_candidates(repository, files, sel, hits, first_name)\n",
+          "new": "        exact = None\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_shared_line_is_resolved_after_narrowing[html-name]"
+      ],
+      "expect_failed": [
+        "test_shared_line_is_resolved_after_narrowing[html-name]"
+      ]
+    },
+    {
+      "id": "VE1-R4",
+      "what": "discard all duplicate candidates even when a person can choose between distinct lines",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "    return [c for c in candidates if counts[(c['file'], c['line'])] == 1][:MAX_CANDIDATES]\n",
+          "new": "    return candidates if len(candidates) <= 1 else []\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_repeated_markers_offer_the_distinct_source_lines_for_explicit_choice"
+      ],
+      "expect_failed": [
+        "test_repeated_markers_offer_the_distinct_source_lines_for_explicit_choice"
+      ]
+    },
+    {
+      "id": "VE1-R5",
+      "what": "require a known manifest route for an exact named HTML page",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "    if site_route != 'full_page/1' and re.fullmatch(",
+          "new": "    if site_route == 'section_library/1' and re.fullmatch("
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_existing_static_page_is_scoped_with_no_known_manifest_route[None]"
+      ],
+      "expect_failed": [
+        "test_existing_static_page_is_scoped_with_no_known_manifest_route[None]"
+      ]
+    }
+  ]
+}

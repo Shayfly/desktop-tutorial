@@ -169,35 +169,77 @@ def _clean_marker_path(raw) -> list[dict]:
     return path
 
 
-class _MarkedSource(HTMLParser):
-    """Conservative static HTML source map; each hit has its own opening offset.
+_NON_CONTENT = frozenset(('head', 'script', 'style', 'template', 'noscript'))
+_TEXT_BOUNDARY = frozenset(('address', 'article', 'aside', 'blockquote', 'br', 'dd', 'div', 'dl', 'dt',
+                            'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+                            'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul'))
+_P_END_START = _TEXT_BOUNDARY - {'br', 'dd', 'dt', 'figcaption', 'figure'}
+_P_EXPLICIT_PARENT = frozenset(('a', 'audio', 'del', 'ins', 'map', 'noscript', 'video'))
+_LI_PARENTS = frozenset(('ol', 'ul', 'menu'))
 
-    Unsupported or unbalanced markup is not guessed. Browser-created instances
-    that have no single matching source element are not editable by identity.
-    """
 
-    def __init__(self, wanted: list[dict]):
+class _VisualSource(HTMLParser):
+    """Map actual source elements to opening offsets and comparable text."""
+
+    def __init__(self, sel, wanted=None):
         super().__init__(convert_charrefs=True)
+        self.sel = sel
         self.wanted = wanted
         self.stack = []
         self.path = []
-        self.matches = []
+        self.nodes = []
+        self.active = []
+        self.asset_depth = 0
         self.valid = True
 
+    def _text(self, text):
+        if any(tag in _NON_CONTENT for tag, _, _ in self.stack):
+            return
+        for _, node in self.active:
+            node['text'].append(text)
+            if node['asset_depth'] == self.asset_depth:
+                node['without_assets'].append(text)
+
+    def _pop(self):
+        if self.active and self.active[-1][0] == len(self.stack):
+            self.active.pop()
+        tag, marked, asset = self.stack.pop()
+        self.asset_depth -= asset
+        if marked:
+            self.path.pop()
+        if tag in _TEXT_BOUNDARY:
+            self._text(' ')
+
     def _start(self, tag, attrs, closed=False):
-        values = {key: value if value is not None else '' for key, value in attrs}
+        # HTML ends a paragraph before a block and a list item before the next
+        # item. Only supported omissions are recovered; other mismatches fail.
+        if self.stack and self.stack[-1][0] == 'p' and tag in _P_END_START:
+            self._pop()
+        if self.stack and self.stack[-1][0] == 'li' and tag == 'li':
+            self._pop()
+        if tag in _TEXT_BOUNDARY:
+            self._text(' ')
+        values = {key: value or '' for key, value in attrs}
         if any(sum(key == k for key, _ in attrs) > 1 for k in (*_MARKERS, 'id')):
             self.valid = False
         mark = _marker(tag, values)
-        if mark is not None:
+        asset = 'data-148-asset' in values
+        if mark:
             self.path.append(mark)
-            if self.path == self.wanted:
-                self.matches.append((*self.getpos(), self.get_starttag_text()))
-        if closed or tag in _VOID:
-            if mark is not None:
-                self.path.pop()
-        else:
-            self.stack.append((tag, mark is not None))
+        nested = not closed and tag not in _VOID
+        if nested:
+            self.stack.append((tag, mark is not None, asset))
+            self.asset_depth += asset
+        if (tag == self.sel['tag'] and tag not in _NON_CONTENT
+                and not any(t in _NON_CONTENT for t, _, _ in self.stack)
+                and (self.wanted is None or self.path == self.wanted)):
+            node = {'pos': self.getpos(), 'opening': self.get_starttag_text(), 'values': values,
+                    'marked': mark is not None, 'text': [], 'without_assets': [], 'asset_depth': self.asset_depth}
+            self.nodes.append(node)
+            if nested:
+                self.active.append((len(self.stack), node))
+        if not nested and mark:
+            self.path.pop()
 
     def handle_starttag(self, tag, attrs):
         self._start(tag, attrs)
@@ -205,13 +247,73 @@ class _MarkedSource(HTMLParser):
     def handle_startendtag(self, tag, attrs):
         self._start(tag, attrs, closed=True)
 
+    def handle_data(self, data):
+        self._text(data)
+
     def handle_endtag(self, tag):
+        while len(self.stack) >= 2 and self.stack[-1][0] != tag:
+            parent, child = self.stack[-2][0], self.stack[-1][0]
+            if child == 'p' and ((parent == tag and parent not in _P_EXPLICIT_PARENT and '-' not in parent)
+                                 or (parent == 'li' and tag in _LI_PARENTS)):
+                self._pop()
+            elif child == 'li' and parent == tag and tag in _LI_PARENTS:
+                self._pop()
+            else:
+                break
         if not self.stack or self.stack[-1][0] != tag:
             self.valid = False
             return
-        _, marked = self.stack.pop()
-        if marked:
-            self.path.pop()
+        self._pop()
+
+    def close(self):
+        super().close()
+        while self.stack and self.stack[-1][0] in ('li', 'p'):
+            self._pop()
+
+    def matching(self, nodes, *, use_classes=True):
+        sel = self.sel
+        text, attrs, classes = sel['text'], sel['attrs'], set(sel['classes'])
+        has_content_anchor = bool(text or attrs or sel['id'])
+        if not has_content_anchor and not classes:
+            return nodes
+        matches, case_matches = [], []
+        for node in nodes:
+            values = node['values']
+            if sel['id'] and values.get('id') != sel['id']:
+                continue
+            if any(_s(values.get(key), 200).rstrip() != value for key, value in attrs.items()):
+                continue
+            compared = [_visible_text(node[key], sel.get('text_transform')) for key in ('text', 'without_assets')]
+            if not text or text in compared:
+                matches.append(node)
+            elif not sel.get('text_transform') and text.isupper() and any(source.upper() == text for source in compared):
+                case_matches.append(node)
+        matches = matches or case_matches
+        # Classes may be added by the page's own script. They can distinguish
+        # otherwise equal source matches or anchor a selection with no text.
+        with_classes = [n for n in matches if classes <= set(
+            (n['values'].get('class') or n['values'].get('classname') or '').split())]
+        if has_content_anchor and not use_classes:
+            return matches
+        return with_classes or (matches if has_content_anchor else [])
+
+
+def _visible_text(chunks, transform):
+    text = ' '.join(''.join(chunks).split())
+    if transform == 'uppercase':
+        text = text.upper()
+    elif transform == 'lowercase':
+        text = text.lower()
+    elif transform == 'capitalize':
+        text = re.sub(r'(^| )([^ ])', lambda m: m[1] + m[2].upper(), text)
+    return text[:160].rstrip()
+
+
+def _parse_source(source, sel, wanted=None):
+    parser = _VisualSource(sel, wanted)
+    parser.feed(source)
+    parser.close()
+    return parser if parser.valid and not parser.stack else None
 
 
 def _site_route(repository: dict) -> str:
@@ -222,154 +324,138 @@ def _site_route(repository: dict) -> str:
         return ''
 
 
-def _marker_result(repository, files, sel, wanted, *, site_route):
-    result = {'status': 'NOT_FOUND', 'candidates': [], 'anchor': 'marker_path', 'total': 0, 'selection': sel}
-    if not wanted:
-        return result
+def _static_page(page, site_route):
+    if page in ('/', '/index.html'):
+        return 'public/index.html'
+    if page == '/legal.html':
+        return 'public/legal.html'
+    if site_route != 'full_page/1' and re.fullmatch(r'/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.html', page):
+        return 'public' + page
+    return None
+
+
+def _source_candidate(file, lines, node):
+    line, col = node['pos']
+    return {'file': file, 'line': line, 'column': col + 1, 'snippet': node['opening'][:600],
+            'tag_match': True, 'context': _context(lines, line),
+            'page': file.rsplit('/', 1)[-1].rsplit('.', 1)[0]}
+
+
+def _separate_locations(candidates):
+    # The picker identifies candidates by file and line. Omit any line shared
+    # by two indistinguishable candidates; a distinct line is safe to offer.
+    counts = {}
+    for candidate in candidates:
+        key = (candidate['file'], candidate['line'])
+        counts[key] = counts.get(key, 0) + 1
+    return [c for c in candidates if counts[(c['file'], c['line'])] == 1][:MAX_CANDIDATES]
+
+
+def _live_exceeds_source(selection, name, count):
+    observed = selection.get(name)
+    return type(observed) is int and observed > count
+
+
+def _result(sel, anchor, candidates, *, live_duplicate=False):
+    total = len(candidates)
+    if live_duplicate:
+        return {'status': 'AMBIGUOUS', 'candidates': [], 'anchor': anchor, 'total': total, 'selection': sel}
+    status = 'UNIQUE' if total == 1 else 'AMBIGUOUS' if total else 'NOT_FOUND'
+    return {'status': status, 'candidates': _separate_locations(candidates), 'anchor': anchor,
+            'total': total, 'selection': sel}
+
+
+def _marker_result(repository, files, sel, wanted, selection, *, site_route):
     if wanted[-1]['tag'] != sel['tag']:
         raise SelectionInvalid('component marker does not name the selected tag')
-    # The two existing static site runtimes serve public/index.html at /
-    # and named .html pages at their own paths. Do not guess a dynamic route
-    # or search another page for the same marker.
-    public_file = {'/': 'public/index.html', '/index.html': 'public/index.html',
-                   '/legal.html': 'public/legal.html'}.get(sel['page'])
-    if site_route == 'section_library/1' and public_file is None:
-        if re.fullmatch(r'/[A-Za-z0-9_-]+\.html', sel['page']):
-            public_file = 'public' + sel['page']
-    if site_route not in ('full_page/1', 'section_library/1') or public_file is None:
-        return result
-    matches = []
-    for file, lines in files:
-        if file != public_file:
-            continue
-        parser = _MarkedSource(wanted)
-        parser.feed(repository[file])
-        parser.close()
-        if not parser.valid or parser.stack:
-            # Cannot establish uniqueness over an incompletely parsed source.
-            return result
-        for line, col, opening in parser.matches:
-            matches.append((file, lines, line, col, opening))
-    result['total'] = len(matches)
+    file = _static_page(sel['page'], site_route)
+    lines = dict(files).get(file)
+    if lines is None:
+        return _result(sel, 'marker_path', [])
+    parser = _parse_source(repository[file], sel, wanted)
+    if parser is None:
+        return _result(sel, 'marker_path', [])
+    matches = parser.nodes
+    if _live_exceeds_source(selection, 'marker_peers', len(matches)):
+        return _result(sel, 'marker_path', [], live_duplicate=True)
     if len(matches) > 1:
-        result['status'] = 'AMBIGUOUS'
-        return result  # no line-only candidate can safely disambiguate these
+        narrowed = parser.matching(matches, use_classes=not _live_exceeds_source(selection, 'fallback_matches', 1))
+        matches = narrowed or matches
+        candidates = [_source_candidate(file, lines, node) for node in matches]
+        return _result(sel, 'marker_path', candidates,
+                       live_duplicate=_live_exceeds_source(selection, 'fallback_matches', len(matches)))
     if not matches:
-        return result
-    file, lines, line, col, opening = matches[0]
+        return _result(sel, 'marker_path', [])
+    candidate = _source_candidate(file, lines, matches[0])
     identity = json.dumps([file, wanted], sort_keys=True, ensure_ascii=True, separators=(',', ':'))
-    component_id = 've1:' + hashlib.sha256(identity.encode('utf-8')).hexdigest()
-    result.update(status='UNIQUE', candidates=[{
-        'file': file, 'line': line, 'column': col + 1, 'component_id': component_id,
-        'marker_path': wanted, 'snippet': opening[:600], 'tag_match': True,
-        'context': _context(lines, line), 'page': file.rsplit('/', 1)[-1].rsplit('.', 1)[0],
-    }])
-    return result
-
-
-# E1 regression: a free-page child need not have its own semantic marker.
-# Count actual elements, not matching lines or text in unrelated source files.
-class _UnmarkedSource(_MarkedSource):
-    def __init__(self, sel):
-        super().__init__([])
-        self.sel = sel
-        self.nodes = []
-        self.active = []
-
-    def _start(self, tag, attrs, closed=False):
-        super()._start(tag, attrs, closed)
-        values = {k: v or '' for k, v in attrs}
-        if tag != self.sel['tag'] or any(t in ('head', 'script', 'style', 'template', 'noscript') for t, _ in self.stack):
-            return
-        if any(_s(values.get(k), 200) != v for k, v in self.sel['attrs'].items()):
-            return
-        if not set(self.sel['classes']) <= set(values.get('class', '').split()):
-            return
-        node = {'pos': self.getpos(), 'opening': self.get_starttag_text(),
-                'marked': _marker(tag, values) is not None, 'text': []}
-        self.nodes.append(node)
-        if not closed and tag not in _VOID:
-            self.active.append((len(self.stack), node))
-
-    def handle_data(self, data):
-        if not any(t in ('script', 'style', 'template', 'noscript') for t, _ in self.stack):
-            for _, node in self.active:
-                node['text'].append(data)
-
-    def handle_endtag(self, tag):
-        if self.active and self.active[-1][0] == len(self.stack):
-            self.active.pop()
-        super().handle_endtag(tag)
-
-    def matching(self):
-        text = self.sel['text']
-        return [node for node in self.nodes if not text or _s(''.join(node['text']), 160) == text]
+    candidate.update(component_id='ve1:' + hashlib.sha256(identity.encode('utf-8')).hexdigest(),
+                     marker_path=wanted)
+    return _result(sel, 'marker_path', [candidate])
 
 
 def _unmarked_result(repository, files, sel, selection):
-    result = {'status': 'NOT_FOUND', 'candidates': [], 'anchor': 'unmarked', 'total': 0, 'selection': sel}
-    if selection.get('fallback_ambiguous') is True:
-        result['status'] = 'AMBIGUOUS'
-        return result
-    # Same anchors as the existing locator, with src for otherwise unlabelled
-    # images. All supplied attributes/classes/text must agree on ONE element.
-    if sel['id'] or not (_anchors(sel) or sel['attrs'].get('src')):
-        return result
-    public_file = {'/': 'public/index.html', '/index.html': 'public/index.html',
-                   '/legal.html': 'public/legal.html'}.get(sel['page'])
+    public_file = _static_page(sel['page'], 'full_page/1')
     for file, lines in files:
         if file != public_file:
             continue
-        parser = _UnmarkedSource(sel)
-        parser.feed(repository[file])
-        parser.close()
-        if not parser.valid or parser.stack:
-            return result
-        hits = parser.matching()
-        result['total'] = len(hits)
-        if len(hits) > 1:
-            result['status'] = 'AMBIGUOUS'
-            return result
-        if not hits or hits[0]['marked']:
-            return result  # never use fallback to bypass a semantic identity
-        node = hits[0]
-        line, col = node['pos']
-        result.update(status='UNIQUE', candidates=[{
-            'file': file, 'line': line, 'column': col + 1, 'snippet': node['opening'][:600],
-            'tag_match': True, 'context': _context(lines, line),
-            'page': file.rsplit('/', 1)[-1].rsplit('.', 1)[0],
-        }])
-        return result
-    return result
+        parser = _parse_source(repository[file], sel)
+        if parser is None:
+            break
+        if sel['id'] or not (sel['text'] or sel['classes'] or sel['attrs']):
+            break
+        # Marked elements require their semantic path even in a mixed page.
+        unmarked = [node for node in parser.nodes if not node['marked']]
+        hits = parser.matching(unmarked, use_classes=not _live_exceeds_source(selection, 'fallback_matches', 1))
+        if selection.get('fallback_ambiguous') is True:
+            observed = selection.get('fallback_matches')
+            if type(observed) is not int or observed <= 1 or observed > len(hits):
+                return _result(sel, 'unmarked', [], live_duplicate=True)
+        candidates = [_source_candidate(file, lines, node) for node in hits]
+        return _result(sel, 'unmarked', candidates)
+    return _result(sel, 'unmarked', [])
 
 
-def _legacy_exact_text_candidate(repository, files, sel, hits, pattern):
-    """Recover a single proven text element, not a line containing its siblings.
+# JSX permits string literal attributes written as name={"phone"}. Replacing
+# only the braces with spaces keeps source offsets and leaves expressions as-is.
+_JSX_LITERAL_ATTR = re.compile(r"""(=\s*)(\{)(\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`\n\$]*`)\s*)(\})""")
 
-    The legacy caller has no semantic path. Only a sole text-anchor hit in
-    well-formed static HTML can disambiguate an otherwise shared source line.
-    Repeated anchors, marked elements and uncertain markup stay refused.
-    """
-    if len(hits) != 1:
+
+def _legacy_exact_candidates(repository, files, sel, hits, anchor):
+    if not (sel['id'] or sel['text'] or sel['attrs'] or sel['classes']):
         return None
-    file, line = next(iter(hits))
-    if not file.lower().endswith(('.html', '.htm')):
-        return None
-    lines = dict(files)[file]
-    if sum(1 for _ in pattern.finditer(lines[line - 1])) != 1:
-        return None
-    parser = _UnmarkedSource(sel)
-    parser.feed(repository[file])
-    parser.close()
-    if not parser.valid or parser.stack:
-        return None
-    nodes = parser.matching()
-    if len(nodes) != 1 or nodes[0]['marked'] or nodes[0]['pos'][0] != line:
-        return None
-    node = nodes[0]
-    return {'file': file, 'line': line, 'column': node['pos'][1] + 1,
-            'snippet': node['opening'][:600], 'tag_match': True,
-            'context': _context(lines, line), 'page': file.rsplit('/', 1)[-1].rsplit('.', 1)[0]}
+    candidates = []
+    for file, lines in files:
+        relevant = {line for name, line in hits if name == file}
+        if not relevant:
+            continue
+        source = repository[file]
+        if file.lower().endswith(('.jsx', '.tsx')):
+            source = _JSX_LITERAL_ATTR.sub(r'\1 \3 ', source)
+        elif not file.lower().endswith(('.html', '.htm')):
+            return None
+        parser = _parse_source(source, sel)
+        if parser is None:
+            return None
+        nodes = [n for n in parser.nodes if n['pos'][0] in relevant]
+        if anchor == 'id' or anchor in sel['attrs']:
+            # Main treats the strongest literal attribute as authoritative.
+            nodes = [n for n in nodes if _s(n['values'].get(anchor), 200).rstrip()
+                     == (sel['id'] if anchor == 'id' else sel['attrs'][anchor])]
+            if len(nodes) > 1:
+                nodes = parser.matching(nodes) or nodes
+        else:
+            nodes = parser.matching(nodes)
+        nodes = [n for n in nodes if not n['marked'] or
+                 (anchor == 'id' and not set(n['values']) & set(_MARKERS))]
+        if {n['pos'][0] for n in nodes} != relevant:
+            return None
+        for node in nodes:
+            candidate = _source_candidate(file, lines, node)
+            if source != repository[file]:
+                start = candidate['column'] - 1
+                candidate['snippet'] = lines[candidate['line'] - 1][start:start + len(node['opening'])][:600]
+            candidates.append(candidate)
+    return candidates or None
 
 
 def _same_line_collision(files, hits, pattern, tag):
@@ -387,17 +473,23 @@ def locate(repository: dict, selection: dict) -> dict:
     files = _source_files(repository)
     site_route = _site_route(repository)
     full_page = site_route == 'full_page/1'
+    transform = selection.get('text_transform')
+    if transform in ('uppercase', 'lowercase', 'capitalize'):
+        sel['text_transform'] = transform
     if 'marker_path' in selection or full_page:
         raw_path = selection.get('marker_path', [])
-        if raw_path is None:  # inspector could not establish a unique DOM instance
-            return {'status': 'AMBIGUOUS', 'candidates': [], 'anchor': 'marker_path', 'selection': sel}
+        if raw_path is None:
+            return _result(sel, 'marker_path', [], live_duplicate=True)
         wanted = _clean_marker_path(raw_path)
         if full_page and not wanted:
             return _unmarked_result(repository, files, sel, selection)
-        if full_page or (wanted and site_route == 'section_library/1') or any(
-                set(step['attrs']) & set(_MARKERS) for step in wanted):
-            sel['marker_path'] = wanted
-            return _marker_result(repository, files, sel, wanted, site_route=site_route)
+        if wanted:
+            file = _static_page(sel['page'], site_route)
+            if site_route in ('full_page/1', 'section_library/1') or file in dict(files):
+                sel['marker_path'] = wanted
+                return _marker_result(repository, files, sel, wanted, selection, site_route=site_route)
+            if _live_exceeds_source(selection, 'marker_peers', 1):
+                return _result(sel, 'marker_path', [], live_duplicate=True)
     cols: dict = {}
     by_anchor = [(name, _find(files, pat, cols)) for name, pat in _anchors(sel)]
     by_anchor = [(n, h) for n, h in by_anchor if h]
@@ -406,14 +498,6 @@ def locate(repository: dict, selection: dict) -> dict:
     # Strongest anchor first; narrow its hits with every other anchor that
     # points at the same place (same file, within 3 lines).
     first_name, hits = by_anchor[0]
-    first_pattern = dict(_anchors(sel))[first_name]
-    if _same_line_collision(files, hits, first_pattern, sel['tag']):
-        if first_name == 'text' and not sel['id'] and selection.get('fallback_ambiguous') is not True:
-            exact = _legacy_exact_text_candidate(repository, files, sel, hits, first_pattern)
-            if exact is not None:
-                return {'status': 'UNIQUE', 'candidates': [exact], 'anchor': first_name,
-                        'total': 1, 'selection': sel}
-        return {'status': 'AMBIGUOUS', 'candidates': [], 'anchor': first_name, 'selection': sel}
     used = [first_name]
     for name, other in by_anchor[1:]:
         if len(hits) <= 1:
@@ -430,6 +514,17 @@ def locate(repository: dict, selection: dict) -> dict:
         with_tag = {h for h in hits if tagged(h)}
         if with_tag and len(with_tag) < len(hits):
             hits, used = with_tag, used + ['tag']
+    first_pattern = dict(_anchors(sel))[first_name]
+    if selection.get('fallback_ambiguous') is True:
+        exact = _legacy_exact_candidates(repository, files, sel, hits, first_name) or []
+        observed = selection.get('fallback_matches')
+        return _result(sel, '+'.join(used), exact,
+                       live_duplicate=type(observed) is not int or observed <= 1 or observed > len(exact))
+    if _same_line_collision(files, hits, first_pattern, sel['tag']):
+        exact = _legacy_exact_candidates(repository, files, sel, hits, first_name)
+        if exact is not None:
+            return _result(sel, '+'.join(used), exact)
+        return _result(sel, '+'.join(used), [], live_duplicate=True)
     cands = []
     for f, l in sorted(hits)[:MAX_CANDIDATES]:
         lines = lines_of[f]

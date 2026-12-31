@@ -169,3 +169,82 @@ def test_real_full_page_inspector_desktop_and_phone():
 
 def test_offline_full_page_inspector_desktop_and_phone():
     run_browser(offline=True)
+
+
+def exercise_site_engine_sample(browser, width, height, touch=False):
+    sample = (ROOT / 'docs/design/samples/site-engine-sample.html').read_text(encoding='utf-8')
+    repo = {'.omni/project.json': '{"site_route":"full_page/1"}', 'public/index.html': sample}
+    context = browser.new_context(viewport={'width': width, 'height': height}, has_touch=touch,
+                                  service_workers='block')
+    try:
+        page = context.new_page()
+
+        def serve(route):
+            url = route.request.url
+            if url == WORKSPACE + '/':
+                route.fulfill(content_type='text/html; charset=utf-8', body=PARENT)
+            elif url == PREVIEW + '/':
+                route.fulfill(content_type='text/html; charset=utf-8', body=PI.inject(sample.encode()))
+            elif url == PREVIEW + PI.INSPECTOR_PATH:
+                route.fulfill(content_type='application/javascript', body=PI.inspector_script([WORKSPACE]))
+            else:
+                route.abort()
+
+        page.route('**/*', serve)
+        page.goto(WORKSPACE + '/')
+        frame = page.frame(url=PREVIEW + '/')
+        assert frame is not None
+        frame.wait_for_function('window.__148aiInspector && document.documentElement.classList.contains("js")')
+        page.evaluate("document.querySelector('#preview').contentWindow.postMessage({type:'148ai:inspect',enabled:true},'http://127.0.0.1:18342')")
+        page.wait_for_function("messages.some(m => m.type === '148ai:inspecting' && m.enabled)")
+
+        def pick(element):
+            previous = page.evaluate("messages.filter(m => m.type === '148ai:selection').length")
+            # Dispatch to the chosen node itself, including dish containers
+            # whose clickable pixels otherwise belong to their children.
+            element.dispatch_event('click')
+            page.wait_for_function("n => messages.filter(m => m.type === '148ai:selection').length > n", arg=previous)
+            return page.evaluate("messages.filter(m => m.type === '148ai:selection').at(-1).selection")
+
+        for selector, source_prefix in (
+            ('#grill .dish', '<li class="dish" data-148-item="dish">'),
+            ('#grill .dish h3', '<h3 data-148-field="name">'),
+            ('#grill .dish .price', '<span class="price" data-148-field="price">'),
+        ):
+            expected = [i for i, line in enumerate(sample.splitlines(), 1) if line.lstrip().startswith(source_prefix)]
+            assert len(expected) == frame.locator(selector).count() == 5
+            for i, line in enumerate(expected):
+                selected = pick(frame.locator(selector).nth(i))
+                located = V.locate(repo, selected)
+                assert located['status'] == 'UNIQUE', (selector, i, selected, located)
+                candidate = V.choose(located, None)
+                assert candidate['line'] == line and candidate['snippet'].startswith(source_prefix)
+                assert not candidate.get('component_id')
+
+        heading = frame.locator('#boat h2')
+        heading.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        frame.wait_for_function("document.querySelector('#boat h2').classList.contains('in')")
+        heading_selection = pick(heading)
+        assert 'in' in heading_selection['classes'] and 'מהסירה ישר לאש' == heading_selection['text']
+        candidate = V.choose(V.locate(repo, heading_selection), None)
+        assert sample.splitlines()[candidate['line'] - 1].strip().startswith('<h2 class="rise">מהסירה<br>')
+
+        # The page's own IntersectionObserver moves the active plate.
+        frame.locator('#grill .dish').last.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        frame.wait_for_function("document.querySelector('.plates .slot.on')?.dataset['148Asset'] === 'dish-soup'")
+        footer_selection = pick(frame.locator('footer'))
+        result = V.locate({'public/index.html': sample}, footer_selection)
+        assert V.choose(result, None)['component_id'].startswith('ve1:')
+    finally:
+        context.close()
+
+
+def test_site_engine_sample_inspector_after_page_script():
+    with sync_playwright() as p:
+        executable = os.environ.get('OMNI_CHROMIUM') or None
+        browser = p.chromium.launch(executable_path=executable, headless=True, args=['--no-sandbox'])
+        try:
+            exercise_site_engine_sample(browser, 1280, 800)
+            exercise_site_engine_sample(browser, 390, 844, touch=True)
+        finally:
+            browser.close()

@@ -840,6 +840,11 @@ class TheGoodPageInABrowser(unittest.TestCase):
                               {'tag': tag, 'text': text, 'classes': [], 'attrs': {}})
             self.assertEqual(found['status'], 'UNIQUE', (tag, text, found))
 
+    def test_the_site_engine_sample_remains_editable_after_its_script_runs(self):
+        from tools.ui_visual_edit.e1_browser_check import test_site_engine_sample_inspector_after_page_script
+
+        test_site_engine_sample_inspector_after_page_script()
+
 
 # ---- the site engine's page (docs/design/site-engine.md, package P3) ------------------------------------------------
 SAMPLES = ROOT / 'docs' / 'design' / 'samples'

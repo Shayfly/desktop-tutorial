@@ -34,9 +34,16 @@ def test_unmarked_attribute_anchors_work_without_text():
 def test_duplicate_unmarked_anchors_are_blocked_even_on_same_line(gap):
     r = repo('<button class="btn">בחר</button>' + gap + '<button class="btn">בחר</button>')
     result = V.locate(r, pick('button', 'בחר', classes=['btn']))
-    assert result['status'] == 'AMBIGUOUS' and result['total'] == 2 and not result['candidates']
+    assert result['status'] == 'AMBIGUOUS' and result['total'] == 2
     with pytest.raises(V.SelectionInvalid):
-        V.choose(result, {'file': 'public/index.html', 'line': 1})
+        V.choose(result, None)
+    if gap:
+        assert [c['line'] for c in result['candidates']] == [1, 2]
+        assert V.choose(result, {'file': 'public/index.html', 'line': 2})['line'] == 2
+    else:
+        assert not result['candidates']
+        with pytest.raises(V.SelectionInvalid):
+            V.choose(result, {'file': 'public/index.html', 'line': 1})
 
 
 def test_distinct_unmarked_elements_on_same_line_have_exact_columns():
@@ -59,7 +66,7 @@ def test_unmarked_lookup_is_page_scoped_and_refuses_marked_or_missing_targets():
 
 
 def test_malformed_source_and_partial_text_do_not_guess():
-    assert V.locate(repo('<p>ייחודי'), pick('p', 'ייחודי'))['status'] == 'NOT_FOUND'
+    assert V.locate(repo('<p>ייחודי</article>'), pick('p', 'ייחודי'))['status'] == 'NOT_FOUND'
     assert V.locate(repo('<p>טקסט ייחודי נוסף</p>'), pick('p', 'ייחודי'))['status'] == 'NOT_FOUND'
 
 
@@ -91,7 +98,7 @@ def test_legacy_text_recovery_refuses_uncertain_source():
         ('public/index.html', '<ul><li>Target extra</li><li>Other</li></ul>'),
         ('public/index.html', '<ul><li>Target</li><li>Other</li>'),
         ('public/index.html', '<ul><li data-148-item="one">Target</li><li>Other</li></ul>'),
-        ('src/list.jsx', '<ul><li>Target</li><li>Other</li></ul>'),
+        ('src/list.jsx', "<ul><li>{'Target'}</li><li>{label}</li></ul>"),
     ):
         result = V.locate({path: body}, selection)
         assert result['status'] == 'AMBIGUOUS' and not result['candidates']

@@ -12,35 +12,35 @@
     {
       "id": "VE1-U2",
       "what": "the fallback selects the first of two matching source elements",
-      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if len(hits) > 1:\n", "new": "        if False:\n"}],
+      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        candidates = [_source_candidate(file, lines, node) for node in hits]\n", "new": "        candidates = [_source_candidate(file, lines, node) for node in hits[:1]]\n"}],
       "targets": ["tests/test_visual_edit_e1_unmarked.py::test_duplicate_unmarked_anchors_are_blocked_even_on_same_line"],
       "expect_failed": ["test_duplicate_unmarked_anchors_are_blocked_even_on_same_line[]", "test_duplicate_unmarked_anchors_are_blocked_even_on_same_line[\\n]"]
     },
     {
       "id": "VE1-U3",
       "what": "fallback crosses the selected page boundary",
-      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if file != public_file:\n            continue\n        parser = _UnmarkedSource(sel)", "new": "        if False:\n            continue\n        parser = _UnmarkedSource(sel)"}],
+      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if file != public_file:\n            continue\n        parser = _parse_source(repository[file], sel)", "new": "        if False:\n            continue\n        parser = _parse_source(repository[file], sel)"}],
       "targets": ["tests/test_visual_edit_e1_unmarked.py::test_unmarked_lookup_is_page_scoped_and_refuses_marked_or_missing_targets"],
       "expect_failed": ["test_unmarked_lookup_is_page_scoped_and_refuses_marked_or_missing_targets"]
     },
     {
       "id": "VE1-U4",
       "what": "a browser-reported duplicate is allowed to target its single source",
-      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "    if selection.get('fallback_ambiguous') is True:\n", "new": "    if False:\n"}],
+      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if selection.get('fallback_ambiguous') is True:\n            observed = selection.get('fallback_matches')\n", "new": "        if False:\n            observed = selection.get('fallback_matches')\n"}],
       "targets": ["tests/test_visual_edit_e1_unmarked.py::test_unmarked_live_duplicate_signal_blocks_even_unique_source"],
       "expect_failed": ["test_unmarked_live_duplicate_signal_blocks_even_unique_source"]
     },
     {
       "id": "VE1-U5",
       "what": "fallback bypasses an existing semantic marker",
-      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if not hits or hits[0]['marked']:\n", "new": "        if not hits:\n"}],
+      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        unmarked = [node for node in parser.nodes if not node['marked']]\n", "new": "        unmarked = parser.nodes\n"}],
       "targets": ["tests/test_visual_edit_e1_unmarked.py::test_unmarked_lookup_is_page_scoped_and_refuses_marked_or_missing_targets"],
       "expect_failed": ["test_unmarked_lookup_is_page_scoped_and_refuses_marked_or_missing_targets"]
     },
     {
       "id": "VE1-U6",
       "what": "a unique legacy HTML element is refused merely because distinct siblings share its line",
-      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "            if exact is not None:\n", "new": "            if False:\n"}],
+      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if exact is not None:\n", "new": "        if False:\n"}],
       "targets": ["tests/test_visual_edit_e1_unmarked.py::test_legacy_unique_text_on_shared_line_recovers_exact_element"],
       "expect_failed": ["test_legacy_unique_text_on_shared_line_recovers_exact_element"]
     }

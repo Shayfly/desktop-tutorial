@@ -19,7 +19,7 @@
     {
       "id": "VE1-3",
       "what": "identity depends on source line and changes after a non-identity edit",
-      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "json.dumps([file, wanted], sort_keys=True", "new": "json.dumps([file, wanted, line], sort_keys=True"}],
+      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "json.dumps([file, wanted], sort_keys=True", "new": "json.dumps([file, wanted, candidate['line']], sort_keys=True"}],
       "targets": ["tests/test_visual_edit_e1.py::test_id_survives_line_text_and_sibling_order_changes"],
       "expect_failed": ["test_id_survives_line_text_and_sibling_order_changes"]
     },

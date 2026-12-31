@@ -81,37 +81,26 @@ INSPECTOR_JS = r"""(function () {
     }
     return path;
   }
-  function markerPath(el) {
-    var path = markerChain(el);
-    if (!path || !path.length) return path;
-    // Runtime clones can have one source node but several DOM instances.
-    // Refuse an ambiguous live instance even if the source appears unique.
-    var peers = document.getElementsByTagName(el.tagName), count = 0;
-    if (peers.length > 4096) return null;
-    var key = JSON.stringify(path);
-    for (var i = 0; i < peers.length; i++) {
-      if (JSON.stringify(markerChain(peers[i])) === key && ++count > 1) return null;
-    }
-    return count === 1 ? path : null;
+  function normalize(v, n) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, n).trimEnd(); }
+  function visibleText(el) {
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return ''; // never form values
+    return normalize(el.innerText || el.textContent, 160);
   }
-  // Unmarked live clones can also share one source anchor. Report this only
-  // to the free-page fallback; the legacy candidate picker stays unchanged.
-  function unmarkedDuplicate(el, attrs, text) {
-    var path = markerChain(el);
-    if (!path || path.length) return false;
-    var peers = document.getElementsByTagName(el.tagName), count = 0;
-    if (peers.length > 4096) return true;
-    var normalize = function(v, n) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, n); };
-    var classes = Array.prototype.slice.call(el.classList, 0, 8);
+  function livePeers(el, path, attrs, classes, text) {
+    var peers = document.getElementsByTagName(el.tagName), markerCount = 0, matches = 0;
+    if (!path || peers.length > 4096) return null;
+    var key = JSON.stringify(path);
     var keys = Object.keys(attrs);
     for (var i = 0; i < peers.length; i++) {
       var peer = peers[i];
+      if (JSON.stringify(markerChain(peer)) !== key) continue;
+      markerCount++;
       if (!keys.every(function(k) { return normalize(peer.getAttribute(k), 200) === normalize(attrs[k], 200); })) continue;
-      if (!classes.every(function(c) { return peer.classList.contains(c); })) continue;
-      if (text && normalize(peer.innerText || peer.textContent, 160) !== text) continue;
-      if (++count > 1) return true;
+      if (text && visibleText(peer) !== text) continue;
+      if (!text && !keys.length && !classes.every(function(c) { return peer.classList.contains(c); })) continue;
+      matches++;
     }
-    return false;
+    return markerCount ? { markerCount: markerCount, matches: matches } : null;
   }
   function describe(el) {
     var attrs = {}, keys = ['name','type','href','src','placeholder','aria-label','data-testid','role','title','alt','for'];
@@ -120,11 +109,17 @@ INSPECTOR_JS = r"""(function () {
     var r = el.getBoundingClientRect();
     var text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160);
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') text = '';  // never form values
+    text = text.trimEnd();
+    var classes = Array.prototype.slice.call(el.classList, 0, 8);
+    var path = markerChain(el), peers = livePeers(el, path, attrs, classes, text);
     var htmlCopy = el.cloneNode(false).outerHTML.replace(/\svalue="[^"]*"/g, '').slice(0, 400);
     return { tag: el.tagName.toLowerCase(), id: el.id || '', classes: Array.prototype.slice.call(el.classList, 0, 8),
              attrs: attrs, text: text, path: cssPath(el), html: htmlCopy, page: location.pathname,
-             marker_path: markerPath(el),
-             fallback_ambiguous: unmarkedDuplicate(el, attrs, text),
+             text_transform: getComputedStyle(el).textTransform,
+             marker_path: peers ? path : null,
+             marker_peers: peers && path.length ? peers.markerCount : 0,
+             fallback_matches: peers ? peers.matches : 0,
+             fallback_ambiguous: !peers || peers.matches > 1,
              rect: { x: r.left, y: r.top, w: r.width, h: r.height }, viewport: { w: innerWidth, h: innerHeight } };
   }
   function ensureBox() {
