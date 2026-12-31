@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "5902d7c1a18cf70af42b07b35eaf8c0ad00cb80226abb2b1459a04ca25715e99",
+ "reason": "review of #1062: T4 evidence follows visual_qa.py after merging main",
+ "pr": "1062",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the top bar and logo checks now catch see-through bars and emoji logos"
+}
