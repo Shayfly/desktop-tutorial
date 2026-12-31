@@ -1,0 +1,185 @@
+"""A free design site of several pages (OMNI_SITE_FREE_PAGES), without a browser: which requests become one, the page bound, what
+the card says, the platform's shared parts and what the code checks refuse. The joined path with a browser is
+test_site_free_pages_browser.py. No paid call, no network."""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import unittest
+from decimal import Decimal
+from pathlib import Path
+from unittest import mock
+
+from omni_prod import semantic_capabilities as SC, visual_qa
+from omni_prod.site_content import art_director as AD
+from omni_prod.site_content import design_brief as DB
+from omni_prod.site_content import estimate as E
+from omni_prod.site_content import free_pages as FPS
+from omni_prod.site_content import full_page as FP
+from omni_prod.site_content import reading as SR
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = json.loads((ROOT / 'tests' / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))['prompt']
+ON = {'OMNI_SITE_FREE_PAGES': 'owner'}
+
+
+def prompt(sentence: str, *, outline: bool = False) -> str:
+    """The production prompt of a law office with its page outline replaced by `sentence`, and the reading "several pages"."""
+    head, sep, block = BASE.partition('--- Approved project brief')
+    request = head if outline else head.split('מבנה הדף:')[0] + sentence + '\n'
+    block = '\n'.join(line for line in block.split('\n') if not line.startswith('Screens:'))
+    line = SC.SITE_LINE_PREFIX + json.dumps({'version': SC.SCHEMA_VERSION, 'decisions': [
+        {'key': 'site.pages.several', 'decision': 'required', 'evidence': sentence[:40], 'reason': 'כמה עמודים'}]}, ensure_ascii=False)
+    return request + sep + block + '\n' + line
+
+
+def read(sentence: str, flags=ON, **kw):
+    with mock.patch.dict(os.environ, flags):
+        text = prompt(sentence, **kw)
+        found = SR.plan_of_prompt(text)
+        return found, SR.line(found, text, 'he'), SR.notes(found, 'he')
+
+
+class WhichRequestsBecomeAFreeSiteOfPages(unittest.TestCase):
+    def test_with_the_flag_off_the_reading_is_what_it_was(self):
+        found, line, _ = read('אני רוצה אתר של 3 עמודים.', flags={'OMNI_SITE_FREE_PAGES': 'off'})
+        self.assertEqual((found.mechanism, found.free_pages, found.pages_refused), (SR.LIBRARY, (), ''))
+        self.assertNotIn('free_pages', found.to_dict())
+        self.assertIn('3 עמודים', line)
+        self.assertNotIn('(', line)
+
+    def test_with_the_flag_on_the_card_names_the_pages_that_are_built(self):
+        found, line, notes = read('אני רוצה אתר של 3 עמודים.')
+        self.assertEqual(found.mechanism, SR.FREE_PAGE)
+        self.assertEqual([p[0] for p in found.free_pages], ['home', 'services', 'contact'])
+        self.assertIn('3 עמודים (בית · שירותים · צור קשר)', line)
+        self.assertEqual(notes, [])
+
+    def test_more_than_five_pages_is_said_on_the_card_and_not_built_free(self):
+        found, _, notes = read('אני רוצה אתר של 9 עמודים.')
+        self.assertEqual((found.mechanism, found.free_pages, found.pages_refused), (SR.LIBRARY, (), FPS.TOO_MANY))
+        self.assertIn('עד 5 עמודים', notes[0])
+
+    def test_the_customers_own_outline_stays_off_the_free_site_and_is_said(self):
+        found, _, notes = read('אני רוצה אתר של 3 עמודים.', outline=True)
+        self.assertEqual((found.mechanism, found.free_pages, found.pages_refused), (SR.LIBRARY, (), FPS.OWN_OUTLINE))
+        self.assertIn('מבנה משלכם', notes[0])
+
+    def test_an_unknown_flag_value_raises(self):
+        with mock.patch.dict(os.environ, {'OMNI_SITE_FREE_PAGES': 'on'}):
+            with self.assertRaisesRegex(ValueError, 'OMNI_SITE_FREE_PAGES'):
+                FPS.mode()
+
+    def test_the_page_list_is_decided_by_code_and_bounded(self):
+        ids = lambda *a: [p[0] for p in FPS.plan_pages(*a)[0]]
+        self.assertEqual(ids('אתר למסעדה', 'restaurant', None), ['home', 'menu', 'about', 'contact'])
+        self.assertEqual(ids('', 'office', 2), ['home', 'services'])
+        self.assertEqual(ids('', 'office', 5), ['home', 'services', 'gallery', 'about', 'contact'])
+        self.assertEqual(FPS.plan_pages('', 'office', 6), ((), FPS.TOO_MANY))
+        self.assertEqual(FPS.MAX_PAGES, visual_qa.MAX_FULL_PAGES)       # the reviewers see every page
+
+
+class TheEstimateOnTheCard(unittest.TestCase):
+    def test_the_extra_page_is_priced_from_the_price_rows(self):
+        # sonnet $2 in, $10 out per million: a writing 0.22, a look 0.054, a repair 0.16; three 2K pictures 0.1512
+        self.assertEqual(FPS.extra_page_usd(), (Decimal('0.274'), Decimal('0.9132')))
+
+    def test_the_card_line_lists_the_pages_and_grows_with_them(self):
+        found, _, _ = read('אני רוצה אתר של 3 עמודים.')
+        said = FPS.estimate_line(found.free_pages, 'he')
+        self.assertIn('האתר: 3 עמודים (בית, שירותים, צור קשר)', said)
+        self.assertIn('3.55 עד 10.83 דולר', said)
+        self.assertIn('26 עד 57 דקות', said)
+        with mock.patch.dict(os.environ, ON), mock.patch.object(SR, 'on', return_value=True), \
+                mock.patch.object(SR, 'plan_of_brief', return_value=found):
+            line = E.line_for(object(), 'usr_GCWlMxENgr9vpwph', 'he')
+        self.assertTrue(line.startswith(said), line)
+        self.assertIn(E.line(E.estimate(), 'he'), line)                # the limits that stop a build stay said
+
+
+class TheDirectorBriefOfASite(unittest.TestCase):
+    PAGES = (('home', 'index.html', 'בית'), ('menu', 'menu.html', 'תפריט'))
+
+    def test_the_real_instructions_name_the_pages_instead_of_one(self):
+        system = FPS.director_system(AD._SYSTEMS[DB.SITE], self.PAGES)
+        self.assertIn('these 2 pages', system)
+        self.assertNotIn('ONE page, id', system)
+        self.assertIn('place: "<page id>/<section id>"', system)
+
+    def test_the_brief_must_hold_exactly_these_pages_and_place_pictures_on_their_own_sections(self):
+        def page(pid, *sections):
+            return {'id': pid, 'job': 'המבקר מבין ופונה', 'sections': [
+                {'id': s, 'name': 'אזור', 'job': 'המבקר מבין את האזור'} for s in sections]}
+
+        def codes(pages, assets=()):
+            out, ids, sections = [], set(), set()
+            DB._check_site_pages(pages, self.PAGES, out, ids, sections, hebrew=True)
+            DB._check_asset_pages(list(assets), pages, out)
+            return [p['code'] for p in out]
+        good = [page('home', 'top'), page('menu', 'dishes')]
+        self.assertEqual(codes(good, [{'role': 'picture', 'place': 'menu/dishes'}]), [])
+        self.assertEqual(codes(good[:1]), ['PAGES_OF_THE_SITE'])
+        self.assertEqual(codes(good, [{'role': 'picture', 'place': 'home/dishes'}]), ['ASSET_NO_PLACE'])
+
+
+WA = 'https://wa.me/972505551234'
+CANON = {**FP.canon_of(BASE, wa=WA, year='2026', domain=None),
+         'pages': [['home', 'index.html', 'בית'], ['contact', 'contact.html', 'צור קשר']]}
+STYLE = '<style data-148-shared>a{color:#111111}</style>'
+HEADER = ('<header data-148-part="header"><nav><a href="index.html">בית</a><a href="contact.html">צור קשר</a></nav></header>')
+FOOTER = '<footer data-148-part="footer"><p>העסק</p></footer>'
+TEXT = 'מילים אמיתיות של העסק שמסבירות ללקוח מה עושים כאן ואיך פונים. ' * 4
+
+
+def raw(title, body, shared=True):
+    parts = (STYLE, HEADER, FOOTER) if shared else ('<style>p{margin:0}</style>', '<header data-148-part="header"></header>',
+                                                    '<footer data-148-part="footer"></footer>')
+    return (f'<!doctype html>\n<html lang="he" dir="rtl">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+            f'<title>{title}</title>\n{parts[0]}\n'
+            f'</head>\n<body>\n{parts[1]}\n<main>{body}</main>\n{parts[2]}\n</body>\n</html>\n')
+
+
+def site(canon=CANON):
+    repo = {'public/index.html': raw('העסק', f'<h1>העסק</h1><p>{TEXT}</p>'),
+            'public/contact.html': raw('צור קשר', f'<h1>צור קשר</h1><p>{TEXT}</p><form method="get" action="{WA}" '
+                                       f'data-wa="{WA}"><label>שם<input name="name"></label><button type="submit">שליחה</button></form>',
+                                       shared=False)}
+    return FPS.restitch(repo, canon)
+
+
+class TheSharedPartsAndTheChecks(unittest.TestCase):
+    def setUp(self):
+        self.canon = copy.deepcopy(CANON)
+        self.repo = site(self.canon)
+
+    def findings(self, **changed):
+        with mock.patch.object(FP, 'functions_of', return_value=[]):
+            return FPS.check({**self.repo, **changed}, self.canon)
+
+    def test_every_page_gets_the_home_pages_header_footer_and_style_and_its_form_script(self):
+        contact = self.repo['public/contact.html']
+        self.assertIn(STYLE, contact)
+        self.assertIn('<a href="contact.html" aria-current="page">', contact)
+        self.assertNotIn('<a href="index.html" aria-current="page">', contact)
+        self.assertIn('<a href="index.html" aria-current="page">', self.repo['public/index.html'])
+        self.assertIn(FP.form_code(WA), contact)
+        self.assertEqual(self.findings(), [])
+
+    def test_every_page_is_judged_and_every_link_leads_somewhere(self):
+        contact, home = self.repo['public/contact.html'], self.repo['public/index.html']
+
+        def said(**changed):
+            return ' | '.join(self.findings(**changed))
+        self.assertIn('public/contact.html is missing', said(**{'public/contact.html': ''}))
+        self.assertIn('contact.html: its footer is not', said(**{'public/contact.html': contact.replace('<p>העסק</p>', '<p>אחר</p>')}))
+        self.assertIn('leads to no page', said(**{'public/index.html': home.replace('</main>', '<a href="prices.html">x</a></main>')}))
+        self.assertIn('does not have', said(**{'public/index.html': home.replace('</main>', '<a href="contact.html#form">x</a></main>')}))
+        self.assertIn('2 <h1>', said(**{'public/contact.html': contact.replace('</h1>', '</h1><h1>עוד</h1>')}))
+        self.assertIn('sends what the visitor typed', said(**{'public/contact.html': contact.replace(FP.form_code(WA), '')}))
+        self.assertIn('missing or is the title of', said(**{'public/contact.html': contact.replace('<title>צור קשר', '<title>העסק')}))
+        self.assertIn('other HTML documents', said(**{'public/extra.html': home}))
+
+
+if __name__ == '__main__':
+    unittest.main()

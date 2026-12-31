@@ -153,7 +153,7 @@ def _idea_uses_quote(idea: str, quote: str) -> bool:
 
 
 def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: list[str] | None = None,
-             locked: dict | None = None, profile: str = LIBRARY, language: bool = False) -> list[dict]:
+             locked: dict | None = None, profile: str = LIBRARY, language: bool = False, most_sections: int = 0) -> list[dict]:
     """[] when the brief is valid, else every problem found as {path, code, why}.
 
     `sheet`: the fact sheet (the quote is searched in the customer's own words, facts blanked as the model reads them).
@@ -241,7 +241,7 @@ def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: li
     # ---- sections
     sections = brief.get('sections')
     keys: list[str] = []
-    most = MAX_SECTIONS if library else max(MAX_SECTIONS, len(fixed_order or ()))     # the code profile: every approved screen
+    most = MAX_SECTIONS if library else max(MAX_SECTIONS, len(fixed_order or ()), most_sections)     # the code profile: every approved screen
     if not isinstance(sections, list) or not sections or len(sections) > most:
         out.append(_problem('sections', 'SCHEMA_SHAPE', f'a list of 1 to {most} {{"key", "goal"}}'))
     else:
@@ -358,6 +358,41 @@ def _claim(path: str, value, out: list) -> None:
                                                       'person of the business, no award, certificate, rating or sign)'))
 
 
+def _check_site_pages(pages, wanted: tuple, out: list, page_ids: set, section_ids: set, *, hebrew: bool) -> None:
+    ids = [w[0] for w in wanted]
+    if not isinstance(pages, list) or [p.get('id') if isinstance(p, dict) else None for p in pages] != ids:
+        out.append(_problem('pages', 'PAGES_OF_THE_SITE', f'exactly these pages, in this order: {ids}'))
+        return
+    for n, page in enumerate(pages):
+        if not _exact(f'pages[{n}]', page, ('id', 'job', 'sections'), out):
+            continue
+        page_ids.add(page['id'])
+        _text(f'pages[{n}].job', page['job'], GOAL, out, hebrew=hebrew)
+        sections = page['sections']
+        if not isinstance(sections, list) or not 1 <= len(sections) <= 4:
+            out.append(_problem(f'pages[{n}].sections', 'SCHEMA_SHAPE', 'a list of 1 to 4 {"id", "name", "job"}'))
+            continue
+        for i, s in enumerate(sections):
+            if _exact(f'pages[{n}].sections[{i}]', s, ('id', 'name', 'job'), out):
+                _slug(f'pages[{n}].sections[{i}].id', s['id'], out, section_ids)
+                _text(f'pages[{n}].sections[{i}].name', s['name'], (2, 60), out, hebrew=hebrew, stock=False)
+                _text(f'pages[{n}].sections[{i}].job', s['job'], GOAL, out, hebrew=hebrew)
+
+
+def _check_asset_pages(assets, pages, out: list) -> None:
+    """A picture's place names a section of the page it names, not of another."""
+    if not isinstance(pages, list):
+        return
+    held = {p.get('id'): {s.get('id') for s in p.get('sections') or () if isinstance(s, dict)}
+            for p in pages if isinstance(p, dict) and isinstance(p.get('sections'), list)}
+    for i, a in enumerate(assets if isinstance(assets, list) else ()):
+        if not isinstance(a, dict):
+            continue
+        page, _, section = str(a.get('place')).partition('/')
+        if page in held and section not in held[page] and not (a.get('role') == 'symbol' and section == HEADER_PLACE):
+            out.append(_problem(f'assets[{i}].place', 'ASSET_NO_PLACE', f'{section!r} is no section of the page {page!r}'))
+
+
 def site_sections(brief: dict) -> list[dict]:
     """The sections of a /2 brief, page by page, as [{page, id, name, job}]; malformed entries are left out."""
     out = []
@@ -372,6 +407,7 @@ def site_sections(brief: dict) -> list[dict]:
 
 def validate_site(brief, *, sheet, offered: dict | None, script: str, fixed_order: list[str] | None = None, locked: dict | None = None,
                   functions=(), min_pictures: int = MIN_PICTURES, no_pictures: bool = False, need_logo: bool = True, need_hero: bool = True,
+                  site_pages: tuple = (),
                   language: bool = False) -> list[dict]:
     """[] when the /2 brief is valid, else every problem found as {path, code, why}. The look, the quote and the screens are judged by validate()
     itself on the /1 view of the brief (one place holds those rules). `functions`: the ids a component may bind (the platform's own abilities,
@@ -393,7 +429,10 @@ def validate_site(brief, *, sheet, offered: dict | None, script: str, fixed_orde
     page_ids: set = set()
     section_ids: set = set()
     pages = brief.get('pages')
-    if not isinstance(pages, list) or len(pages) != 1:
+    if site_pages:          # a free design site of several pages (free_pages.py): each page of the plan, in its order
+        _check_site_pages(pages, site_pages, out, page_ids, section_ids, hebrew=hebrew)
+        _check_asset_pages(brief.get('assets'), pages, out)
+    elif not isinstance(pages, list) or len(pages) != 1:
         out.append(_problem('pages', 'PAGES_STAGE_1', 'exactly one page in this stage, id "home"'))
     else:
         page = pages[0]
@@ -413,7 +452,8 @@ def validate_site(brief, *, sheet, offered: dict | None, script: str, fixed_orde
             if k in brief}
     view['schema'] = SCHEMA
     view['sections'] = [{'key': s['name'], 'goal': s['job']} for s in site_sections(brief)]
-    out += validate(view, sheet=sheet, offered=offered, script=script, fixed_order=fixed_order, locked=locked, profile=CODE, language=language)
+    out += validate(view, sheet=sheet, offered=offered, script=script, fixed_order=fixed_order, locked=locked, profile=CODE, language=language,
+                    most_sections=4 * len(site_pages))
     # ---- navigation and motion: intent, never a template
     nav = brief.get('navigation')
     if _exact('navigation', nav, ('kind', 'items', 'why'), out):
