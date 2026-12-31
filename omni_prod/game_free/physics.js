@@ -27,6 +27,10 @@
   // 2026-12-30 (the games-quality plan, 5ב): a move longer than the body or a tile is made in parts, so a fast body never passes through a wall or a floor, and the same move ends in the
   // same place at 30, 60 or 120 steps a second. A move no longer than one part is the one move it always was. Test: tests/test_game_actor.py::NothingPassesThroughAWall.
   function moveBody(b, dx, dy, map) {
+    if (!isFinite(dx) || !isFinite(dy)) throw new Error('Studio.moveBody: dx and dy are finite numbers, not ' + dx + ', ' + dy);
+    if (!(b.w > 0) || !(b.h > 0)) throw new Error('Studio.moveBody: the body is {x, y, w, h} with w and h above 0');
+    var most = (map.w + map.h + 4) * Math.max(1, map.size);          // the longest move that still meets the map: a farther one is cut there, so the parts are bounded
+    dx = Math.max(-most, Math.min(most, dx)); dy = Math.max(-most, Math.min(most, dy));
     var part = Math.max(1, Math.min(map.size, b.w, b.h) - 1), nx = Math.ceil(Math.abs(dx) / part), ny = Math.ceil(Math.abs(dy) / part), wall = 0, ground = false, head = null, i;
     if (nx + ny <= 1) return moveOnce(b, dx, dy, map);
     for (i = 0; i < nx; i++) { moveOnce(b, dx / nx, 0, map); if (b.hitWall) { wall = b.hitWall; break; } }

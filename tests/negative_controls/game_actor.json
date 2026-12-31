@@ -5,6 +5,32 @@
  ],
  "controls": [
   {
+   "id": "GA-T2",
+   "what": "the plan's 5\u05d1, review of #1067: a move made in parts forgets that it met a wall (hitWall 0), so an enemy of samples/hero.js does not turn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (b.hitWall) { wall = b.hitWall; break; }",
+     "new": "if (b.hitWall) { break; }"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::NothingPassesThroughAWall::test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz"],
+   "expect_failed": ["test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz"]
+  },
+  {
+   "id": "GA-T3",
+   "what": "the plan's 5\u05d1, review of #1067: a move that is not a finite number is taken, and Infinity hangs the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!isFinite(dx) || !isFinite(dy)) throw",
+     "new": "if (false) throw"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::NothingPassesThroughAWall::test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz"],
+   "expect_failed": ["test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz"]
+  },
+  {
    "id": "GA-T1",
    "what": "the plan's 5\u05d1: a move is made at once again, not in parts: a fast body passes through a one-tile wall at 30 Hz and through a floor at 30 and 60 Hz",
    "mutations": [

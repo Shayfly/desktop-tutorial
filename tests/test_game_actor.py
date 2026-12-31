@@ -386,6 +386,11 @@ class NothingPassesThroughAWall(unittest.TestCase):
         for (let i = 0; i < hz; i++) { b.vx = v; P.stepBody(b, 1 / hz, m, {}); } out['run' + v + '@' + hz] = Math.round(b.x); }
       for (const v of [760, 2000, 4000]) for (const hz of [30, 60, 120]) { const m = P.tiles(['....', '....', '....', '....', '....', '####'], 16), b = { x: 20, y: 0, w: 12, h: 12, vx: 0, vy: v };
         for (let i = 0; i < hz / 4; i++) { b.vy = v; P.stepBody(b, 1 / hz, m, {}); } out['fall' + v + '@' + hz] = [Math.round(b.y), b.onGround]; }
+      const one = P.tiles(['..........', '.....#....', '##########'], 32), w = { x: 40, y: 34, w: 24, h: 30, vx: 0, vy: 0 }; P.moveBody(w, 300, 0, one); out.wall = [Math.round(w.x), w.hitWall];
+      const d = { x: 40, y: 2, w: 24, h: 30, vx: 0, vy: 0 }; P.moveBody(d, 40, 200, P.tiles(['..........', '..........', '##########'], 32)); out.both = [Math.round(d.x), Math.round(d.y), d.onGround];
+      out.bad = [[Infinity, 0], [0, NaN]].map(([x, y]) => { try { P.moveBody({ x: 0, y: 0, w: 4, h: 4 }, x, y, one); return false; } catch (e) { return /finite/.test(e.message); } });
+      out.noSize = (() => { try { P.moveBody({ x: 0, y: 0 }, 30, 0, one); return false; } catch (e) { return /w and h/.test(e.message); } })();
+      const far = { x: 40, y: 2, w: 24, h: 30 }; P.moveBody(far, 0, -1e10, one); out.far = far.y < 0;
       const s = { x: 40, y: 0, w: 24, h: 30 }; P.moveBody(s, 7, 0, P.tiles(['..........', '##########'], 32)); out.short = s.x;"""
 
     def test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz(self):
@@ -397,3 +402,6 @@ class NothingPassesThroughAWall(unittest.TestCase):
             for hz in (30, 60, 120):
                 self.assertEqual(r[f'fall{v}@{hz}'], [68, True], (v, hz))
         self.assertEqual(r['short'], 47)
+        self.assertEqual(r['wall'], [136, 1])          # the wall is said after a move made in parts
+        self.assertEqual(r['both'], [80, 34, True])
+        self.assertEqual((r['bad'], r['noSize'], r['far']), ([True, True], True, True))          # a move that is not a number, or a body with no size, is an error; a huge one ends at once
