@@ -360,9 +360,11 @@ def _hit_index(keyed: list):
     return next(i for i, r in enumerate(reach) if r >= HIT_SHARE * top) if top > 0 else None
 
 
-def _hit_reach(keyed: list, hit, ref_h: int):
-    """The games-quality plan of 2026-12-30, 5א: how far the strike reaches on its frame of the hit, measured as _hit_index measures it (from the middle of the legs to the farthest figure
-    pixel, without the white speed lines), as a share of the standing height ref_h. The game gives a blow this reach (Studio.actor hits), not one constant for every character and clip."""
+def _hit_reach(keyed: list, hit, ref_h: int, origin: float):
+    """The games-quality plan of 2026-12-30, 5א: how far the strike reaches on its frame of the hit, as a share of the standing height ref_h, measured from `origin`: the point of that frame
+    the game draws at the character's x (the legs of the first frame, where `ax` puts him; for an in-place motion the legs of this frame). So a lunge is measured to the fist the player sees,
+    and a low kick is not measured from a middle the kicking leg has pulled toward the foot (review of #1069). The white speed lines are left out, as _hit_index leaves them out.
+    None for a reach beyond 3 heights: that is a projectile or a flash, not an arm, and the game keeps its constant (the motion is not refused for it)."""
     if hit is None or not ref_h:
         return None
     import numpy as np
@@ -371,13 +373,12 @@ def _hit_reach(keyed: list, hit, ref_h: int):
     rgb = px[:, :, :3]
     pale = (rgb.min(axis=2) > 200) & (rgb.max(axis=2) - rgb.min(axis=2) < 30)          # the white speed lines, as _hit_index leaves them out
     figure = (px[:, :, 3] > 40) & ~pale
-    cols, rows = np.nonzero(figure.any(axis=0))[0], np.nonzero(figure.any(axis=1))[0]
+    cols = np.nonzero(figure.any(axis=0))[0]
     if len(cols) == 0:
         return None
-    low = figure[int(rows[0] + (rows[-1] - rows[0]) * 0.7):, :]
-    lc = np.nonzero(low.any(axis=0))[0]
-    mid = (lc[0] + lc[-1]) / 2 if len(lc) else (cols[0] + cols[-1]) / 2
-    return round(float(max(abs(cols[0] - mid), abs(cols[-1] - mid)) * im.width / px.shape[1] / ref_h), 4)
+    scale = im.width / px.shape[1]
+    share = float(max(abs(cols[0] * scale - origin), abs((cols[-1] + 1) * scale - origin))) / ref_h
+    return round(share, 4) if share <= 3 else None
 
 
 def _active_range(frames: list) -> tuple:
@@ -757,7 +758,7 @@ def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int 
     ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))
     ref_h = _standing_height(first_frame, keyed)
     hit = _hit_index(keyed) if (motion in STRIKE_MOTIONS or motion.startswith(MV.MOVE_PREFIX)) and not loop else None
-    reach = _hit_reach(keyed, hit, ref_h)
+    reach = _hit_reach(keyed, hit, ref_h, centres[hit] if in_place else centres[0]) if hit is not None else None
     mp4, box, clip_s, missing = None, None, 0.0, None
     if clip:
         n = len(usable)
