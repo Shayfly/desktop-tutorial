@@ -511,9 +511,9 @@ jobs:
         run: |
           sudo bash scripts/ci_drop_broken_apt_sources.sh
           bash scripts/ci_install_chromium.sh 160 "the free-form game tests cannot run" python -m playwright install --with-deps chromium
-      # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and keeps the old step's limit of 22 minutes.
+      # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and kept the old step's limit of 22 minutes until 2026-12-31, when main runs hit it (about 20 min green, two recent runs cut at 22): 24 is what the job cap of 40 allows.
       - name: Free game tests
-        timeout-minutes: 22
+        timeout-minutes: 24
         run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_hud_above_browser.py tests/test_game_free_motion_browser.py tests/test_game_phone_play_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py tests/test_game_buttons_browser.py
       - name: No test may be skipped
         if: always()
