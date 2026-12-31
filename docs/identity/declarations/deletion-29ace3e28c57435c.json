@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_motion.py",
+ "deleted_sha256": "df80b7ba239b041fcee6bdbf57bb0cf369aaaa648cc059f47e48e818642a59d2",
+ "reason": "The owner's decision of 2026-12-31: a walk's and a run's cycle take 24 frames (12 before), played twice as fast. Three assertions pinned 12: the upper bound of a walk's frames (now GAIT_CYCLE_FRAMES), '8 <= frames <= 12' (now exactly min(24, the cycle's frames) == 16) and 'fps == 12' (now exactly 16, with the cycle's seconds equal to 12 frames at 12 a second). The two of the cycle test are stricter than before; nothing is skipped.",
+ "pr": "pending",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "pending: prepared by Claude Code, waiting for the owner's signature; not signed by Claude"
+}
