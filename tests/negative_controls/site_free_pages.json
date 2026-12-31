@@ -35,6 +35,7 @@
     "tests/test_site_free_pages.py::WhichRequestsBecomeAFreeSiteOfPages"
    ],
    "expect_failed": [
+    "test_a_number_written_in_words_or_past_the_bound_is_never_cut_down_quietly",
     "test_more_than_five_pages_is_said_on_the_card_and_not_built_free",
     "test_the_page_list_is_decided_by_code_and_bounded"
    ]
