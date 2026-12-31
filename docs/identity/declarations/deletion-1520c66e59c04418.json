@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "9436ec5f7282d6fc0321a751cc2b7eac8e81fb9c54d615a5eb305693704abaff",
+ "reason": "design critic: the critic's browser tests join the Browser tests step and two control steps; the step limit goes 12 to 18 and the job limit 34 to 40",
+ "pr": "1061",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the design critic now judges the whole page screen by screen; the limits are raised, no test or step is removed (163 tests passed on CI and the step hit 12 minutes)"
+}
