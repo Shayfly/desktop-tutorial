@@ -350,6 +350,43 @@ class AutonomousProductEngine:
     # itself rolls back to the best candidate when a repair goes backwards.
     round_hook = None
 
+    def _keep_better(self, before: dict, repo: dict, report, spec, rounds: int):
+        """The design polish passed every gate as `repo`. When its comparison says THIS version measures worse than the
+        one before the polish, that one goes through the whole chain again (the gates outside VerificationGroup never saw
+        it: it had failed below them) and ships only if the chain passes it; otherwise `repo` ships, with its own
+        evidence. The design critic is not asked again."""
+        from .behavior_acceptance import find_in_chain
+        from .site_content.crew_review import _chain_state, _restore
+        from .verification_verdict import reraise_control
+        from .visual_qa import VisualQAExecutor
+        critic = getattr(find_in_chain(self.executor, VisualQAExecutor), 'design_critic', None)
+        compare = getattr(critic, 'polish_compare', None)
+        if not compare or not compare['worse'] or compare['repository'] != self._fingerprint(repo):
+            return repo, report
+        out_of_time = getattr(self, 'out_of_time', None)
+        if callable(out_of_time) and out_of_time():
+            self.trace[-1]['polish_revert_refused'] = 'no time left to check the version before the polish again'
+            return repo, report
+        state = _chain_state(self.executor)
+        critic.replaying = True
+        try:
+            again = self.executor.execute(repository=before, spec=spec)
+        except Exception as exc:
+            reraise_control(exc)
+            _restore(state)
+            self.trace[-1]['polish_revert_refused'] = f'{type(exc).__name__}: {exc}'[:300]
+            return repo, report
+        finally:
+            critic.replaying = False
+        observed = self._observed_failures(again)
+        self._snapshot(rounds, before, again, 'passed' if again.passed else 'discarded', observed)
+        if not again.passed:
+            _restore(state)
+            self.trace[-1]['polish_revert_refused'] = sorted({f.acceptance_id for f in observed or again.failures})
+            return repo, report
+        self.trace[-1]['polish_reverted'] = dict(compare)
+        return dict(before), again
+
     def _snapshot(self, index: int, repo: dict, report, decision: str, failures=None) -> None:
         """`failures`: the round's FULL failure list (_observed_failures). The hook's progress is the rank the loop
         decided by; the list itself is in `round_failures[index]` for the hook to read."""
@@ -907,6 +944,7 @@ class AutonomousProductEngine:
         self.needs_input = []
         missing_input = getattr(self, 'missing_input', None)
         out_of_time = getattr(self, 'out_of_time', None)
+        before_polish = None      # the version whose only failures are the design critic's, taken once
         while not report.passed and rounds < self.max_repair_rounds:
             if rounds > checkpointed:
                 # S4.2: repair round `rounds` is done; a worker that dies from here on continues from this state
@@ -944,6 +982,8 @@ class AutonomousProductEngine:
             if transform is not None and hasattr(transform, 'redact_text'):
                 failures = [{k: transform.redact_text(v) if isinstance(v, str) else v
                              for k, v in f.items()} for f in failures]
+            if before_polish is None and {f.acceptance_id for f in best_failures} == {'DESIGN'}:
+                before_polish = dict(best_repo)      # a polish that measures worse may give way to it (below)
             begin_repair_round(self.repairer, rounds)
             if self.task_hook is not None:
                 self.task_hook.on_return(rounds, report.failures)
@@ -1068,6 +1108,8 @@ class AutonomousProductEngine:
                            'passed' if new_report.passed else ('discarded' if worse else 'adopted'), observed)
             if new_report.passed:
                 repo, report, stop_reason = candidate, new_report, 'passed'
+                if before_polish is not None:
+                    repo, report = self._keep_better(before_polish, candidate, new_report, spec, rounds)
                 break
             if worse:
                 # Only what this candidate broke: a failure the best version also has is not the repair's doing
