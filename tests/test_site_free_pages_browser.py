@@ -22,6 +22,7 @@ import test_site_reading as S  # noqa: E402
 
 from omni_prod import autonomous_agents as AA, discovery as d  # noqa: E402
 from omni_prod.repository_assets import file_bytes  # noqa: E402
+from omni_prod.site_content import crew_review as CR  # noqa: E402
 from omni_prod.site_content import full_page as FP  # noqa: E402
 from omni_prod.site_content import render as R  # noqa: E402
 from tests import test_site_engine_joined as J  # noqa: E402
@@ -172,6 +173,12 @@ class Model(J.Model):
             if name in self.spoil:
                 return {'files': [{'path': 'public/other.html', 'content': 'x'}]}
             return {'files': [{'path': f'public/{name}', 'content': pages_from(kw['user'])[name]}]}
+        if kw['system'] == CR.SYSTEM:             # it was shown every page, and answers each picture with words of that page
+            shown = [r['picture'] for r in json.loads(kw['user'])['pictures']]
+            Model.log.append({'role': 'reviewer', 'user': kw['user'], 'pictures': shown})
+            words = {'/menu.html': 'ברבוניות מטוגנות', '/contact.html': 'להגיע', '/': 'מהסירה'}
+            return {'schema': CR.SCHEMA, 'verdict': 'pass', 'scores': {'identity': 8, 'hierarchy': 8, 'not_a_template': 8},
+                    'seen': {label: [words[label.split()[0]]] for label in shown}, 'findings': []}
         return super().complete_json(**kw)
 
 
@@ -225,6 +232,8 @@ class ThreePagesOnTheRealPath(unittest.TestCase):
         self.assertEqual([c['file'] for c in Model.log if c['role'] == 'generator'], FILES)
         self.assertEqual(sum(c['role'] == 'art_director' for c in Model.log), 1)        # one look for the whole site
         self.assertEqual(route['crew']['review']['status'], 'passed', route['crew']['review'])
+        seen = [c['pictures'] for c in Model.log if c['role'] == 'reviewer'][0]
+        self.assertEqual({label.split()[0] for label in seen}, {'/', '/menu.html', '/contact.html'})       # every page is judged
 
         repo = h.workspace.commit.call_args.kwargs['repository']
         pages = {f: repo[f'public/{f}'] for f in FILES}

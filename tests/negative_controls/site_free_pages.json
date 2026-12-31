@@ -1,0 +1,145 @@
+{
+ "pr": "site-free-pages",
+ "sha256": [
+  "tests/test_site_free_pages.py"
+ ],
+ "controls": [
+  {
+   "id": "MP1",
+   "what": "a site of pages is built with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": "        if free_pages.mode() == 'owner':\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::WhichRequestsBecomeAFreeSiteOfPages"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_the_reading_is_what_it_was"
+   ]
+  },
+  {
+   "id": "MP2",
+   "what": "the page bound is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "    if total > MAX_PAGES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::WhichRequestsBecomeAFreeSiteOfPages"
+   ],
+   "expect_failed": [
+    "test_more_than_five_pages_is_said_on_the_card_and_not_built_free",
+    "test_the_page_list_is_decided_by_code_and_bounded"
+   ]
+  },
+  {
+   "id": "MP3",
+   "what": "the other pages keep their own header, footer and style",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "            html = stitch(home, html, f)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheSharedPartsAndTheChecks"
+   ],
+   "expect_failed": [
+    "test_every_page_gets_the_home_pages_header_footer_and_style_and_its_form_script"
+   ]
+  },
+  {
+   "id": "MP4",
+   "what": "a link to a page that does not exist passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "            if target not in files and not (target == LEGAL.HREF and canon.get('domain')):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheSharedPartsAndTheChecks"
+   ],
+   "expect_failed": [
+    "test_every_page_is_judged_and_every_link_leads_somewhere"
+   ]
+  },
+  {
+   "id": "MP5",
+   "what": "only the home page is judged by the page rules",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "        out += [f'{f}: {x}' for x in _page_findings(f, html, canon, scripts, files)]\n",
+     "new": "        out += [f'{f}: {x}' for x in _page_findings(f, html, canon, scripts, files) if f == 'index.html']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheSharedPartsAndTheChecks"
+   ],
+   "expect_failed": [
+    "test_every_page_is_judged_and_every_link_leads_somewhere"
+   ]
+  },
+  {
+   "id": "MP6",
+   "what": "a page the writer left out passes silently",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "        if got is None:\n            raise",
+     "new": "        if got is None:\n            continue\n            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::OneWritingCallAPage"
+   ],
+   "expect_failed": [
+    "test_each_page_is_asked_for_and_a_missing_one_stops_the_build"
+   ]
+  },
+  {
+   "id": "MP7",
+   "what": "the card gives the one-page estimate for a site",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "    if found.free_pages:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheEstimateOnTheCard"
+   ],
+   "expect_failed": [
+    "test_the_card_line_lists_the_pages_and_grows_with_them"
+   ]
+  },
+  {
+   "id": "MP8",
+   "what": "a picture placed on another page section is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "        if page in held and section not in held[page]",
+     "new": "        if False and section not in held[page]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheDirectorBriefOfASite"
+   ],
+   "expect_failed": [
+    "test_the_brief_must_hold_exactly_these_pages_and_place_pictures_on_their_own_sections"
+   ]
+  }
+ ]
+}

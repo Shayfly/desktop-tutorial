@@ -6,18 +6,23 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import unittest
+from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import semantic_capabilities as SC, visual_qa
+from omni_prod.repository_patch import FilePatch
 from omni_prod.site_content import art_director as AD
 from omni_prod.site_content import design_brief as DB
 from omni_prod.site_content import estimate as E
 from omni_prod.site_content import free_pages as FPS
 from omni_prod.site_content import full_page as FP
 from omni_prod.site_content import reading as SR
+from omni_prod.site_content import render as R
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = json.loads((ROOT / 'tests' / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))['prompt']
@@ -146,6 +151,41 @@ def site(canon=CANON):
                                        f'data-wa="{WA}"><label>שם<input name="name"></label><button type="submit">שליחה</button></form>',
                                        shared=False)}
     return FPS.restitch(repo, canon)
+
+
+@dataclass(frozen=True)
+class Requirement:
+    id: str
+    text: str
+
+
+@dataclass(frozen=True)
+class Spec:
+    requirements: tuple
+
+
+class OneWritingCallAPage(unittest.TestCase):
+    """free_pages.generate with a writer that leaves a page out."""
+
+    def writer(self, leaves_out=()):
+        class Writer:
+            asked: list = []
+
+            def generate(inner, spec):
+                found = re.search(r'NOW write ONLY public/([a-z]+\.html)', spec.requirements[0].text)
+                name = found.group(1) if found else 'index.html'
+                Writer.asked.append(name)
+                return () if name in leaves_out else (FilePatch('public/' + name, f'<p>{name}</p>'),)
+        return Writer()
+
+    def test_each_page_is_asked_for_and_a_missing_one_stops_the_build(self):
+        state = SimpleNamespace(canon=CANON, record={})
+        spec = Spec((Requirement(FP.REQUIREMENT, 'rules'),))
+        writer = self.writer()
+        patch = FPS.generate(writer, spec, state)
+        self.assertEqual([p.path for p in patch], ['public/index.html', 'public/contact.html'])
+        with self.assertRaisesRegex(R.SiteRenderDefect, 'public/contact.html'):
+            FPS.generate(self.writer(('contact.html',)), spec, state)
 
 
 class TheSharedPartsAndTheChecks(unittest.TestCase):

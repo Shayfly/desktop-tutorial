@@ -1740,8 +1740,11 @@ class VisualQAExecutor:
                                    'counts': {v: e.get('counts', {}) for v, e in viewports.items()}})
         if not blocking:
             full = None
-            if full_page_mode() == 'on' or self.every_page:
+            if full_page_mode() == 'on':
                 # the whole site for the reviewers, only on a round this check passed (every picture is a browser run)
+                full = self._whole_site(repository, run)
+                self.last_full_shots = full
+            elif self.every_page:       # a free design site of several pages: its reviewers see every page, flag or not
                 full = self._whole_site(repository, run)
                 self.last_full_shots = full
             critic = self.design_critic

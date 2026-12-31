@@ -237,7 +237,7 @@ jobs:
           bash scripts/ci_install_chromium.sh 160 "the design critic tests cannot run" python -m playwright install --with-deps chromium
       - name: Design critic tests
         timeout-minutes: 12
-        run: python -m pytest -q -rs --durations=8 --junitxml=critic.xml tests/test_design_critic_scroll.py
+        run: python -m pytest -q -rs --durations=8 --junitxml=critic.xml tests/test_design_critic_scroll.py tests/test_site_free_pages_browser.py
       - name: No test may be skipped
         if: always()
         run: |
