@@ -430,3 +430,20 @@ class ABlowLandsInOneStepOrNotAtAll(unittest.TestCase):
           const a = A(g, 'hero', { x: 0, y: 0, tall: 80, sport: true, above: true }); a.place(0, 0); step(g, a, p => p.go(0, 1)); a.x = a.y = 0; const ball = { x: 0, y: 20, r: 6, vx: 0, vy: 0 };
           a.act('kick'); for (let i = 0; i < 40; i++) { const ev = step(g, a); if (ev.contact) out.r = a.land(ball, { speed: 500 }); } out.v = [Math.round(ball.vx), Math.round(ball.vy)]; out.log = log;""")
         self.assertEqual((r['v'], r['log'], r['r']['landed']), ([0, 500], ['kick'], True))
+
+    def test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow(self):
+        """The second review of #1088: an unknown sound name hurt the target and only then threw (the kit's play fails on it), and hitstop Infinity froze the game for good."""
+        r = node(self.SETUP + """g.sound.names = () => ['hit', 'kick', 'land', 'coin']; const out2 = {};
+          for (const [k, o] of [['name', { sound: 'boot' }], ['frozen', { hitstop: Infinity }], ['long', { hitstop: 900 }]]) { let err = null; const blows = b.blows;
+            try { strike('punch', null, o); } catch (e) { err = e.message; } out2[k] = [err && /no sound named boot|at most 500|number/.test(err), b.blows - blows]; }
+          out.bad = out2; log.length = 0; strike('punch', null, { sound: false }); out.quiet = log.filter(e => e[0] === 'sound').length;""")
+        self.assertEqual(r['bad'], {'name': [True, 0], 'frozen': [True, 0], 'long': [True, 0]})          # nothing landed
+        self.assertEqual(r['quiet'], 0)          # sound: false is silence, for the game's own g.sound.tone
+
+    def test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow(self):
+        """The second review of #1088: these options were honoured but nothing would have caught a change."""
+        r = node(self.SETUP + """b.place(380, 500, -1); strike('punch', i => b.hold('block')); out.guard = log.filter(e => e[0] === 'burst').map(e => e[3]);
+          b.place(380, 500, -1); for (let i = 0; i < 120; i++) { step(g, a); b.update(1 / 60); } let seen = null; const h = b.hurt; b.hurt = q => { seen = q; return h(q); };
+          strike('punch', null, { stun: 0.9, out: true }); out.hurt = seen && [seen.stun, seen.out];
+          const c = A(g, 'far', { x: 560, y: 500, face: -1, tall: 200 }); const t = i => {}; t.target = c; out.short = strike('punch', t).map(x => !!x[0]); out.long = strike('punch', t, { reach: 300 }).map(x => !!(x[0] && x[0].landed));""")
+        self.assertEqual((r['guard'], r['hurt'], r['short'], r['long']), ([6], [0.9, True], [False], [True]))

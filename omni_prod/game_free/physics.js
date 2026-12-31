@@ -181,8 +181,10 @@
       p = p || {}; options(p, ['word', 'reach', 'low', 'high', 'push', 'stun', 'down', 'out', 'speed', 'lift', 'sound', 'burst', 'hitstop', 'shake'], 'land');
       if (landsAt !== g.time || !landWord) no('land is asked on the step of ev.contact, after update: never at the press, never later');
       // every option is checked before anything happens: a wrong one never leaves half a blow behind
-      ['push', 'stun', 'speed', 'lift', 'hitstop', 'shake'].forEach(function (k) { if (p[k] !== undefined) number(p[k], 'land ' + k, 0); });
+      var MOST = { push: 3000, stun: 5, speed: 5000, lift: 5000, hitstop: 500, shake: 2 };          // a blow never freezes or flings a game for good: hitstop Infinity would stop it forever (review of #1088)
+      Object.keys(MOST).forEach(function (k) { if (p[k] !== undefined && number(p[k], 'land ' + k, 0) > MOST[k]) no('land ' + k + ' is at most ' + MOST[k]); });
       if (p.sound !== undefined && p.sound !== false && typeof p.sound !== 'string') no('land: sound is the name of a sound, or false');
+      if (typeof p.sound === 'string' && g.sound && typeof g.sound.names === 'function' && g.sound.names().indexOf(p.sound) < 0) no('land: no sound named ' + p.sound + '; names: ' + g.sound.names().join(', ') + ' (g.sound.tone is for your own, after land with sound: false)');          // known before the blow, never after it landed
       if (p.burst !== undefined && (!p.burst || typeof p.burst !== 'object')) no('land: burst is the options of g.burst');
       if (landedOn.indexOf(target) >= 0) no('land: this blow already landed on this target in this step');
       var q = { word: p.word || landWord }; ['reach', 'low', 'high'].forEach(function (k) { if (p[k] !== undefined) q[k] = p[k]; });

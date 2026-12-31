@@ -5,6 +5,84 @@
  ],
  "controls": [
   {
+   "id": "GA-L7",
+   "what": "the plan's 5\u05d2, second review of #1088: a sound the kit does not have hurts the target and only then throws",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "g.sound.names().indexOf(p.sound) < 0) no(",
+     "new": "g.sound.names().indexOf(p.sound) < 0 && false) no("
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow"],
+   "expect_failed": ["test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow"]
+  },
+  {
+   "id": "GA-L8",
+   "what": "the plan's 5\u05d2, second review of #1088: hitstop Infinity is taken and freezes the game for good",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "> MOST[k]) no('land ' + k + ' is at most '",
+     "new": "> MOST[k] && false) no('land ' + k + ' is at most '"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow"],
+   "expect_failed": ["test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow"]
+  },
+  {
+   "id": "GA-L9",
+   "what": "the plan's 5\u05d2, second review of #1088: sound false still plays a sound",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (snd) g.sound.play(snd);",
+     "new": "g.sound.play(snd || 'hit');"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow"],
+   "expect_failed": ["test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow"]
+  },
+  {
+   "id": "GA-L10",
+   "what": "the plan's 5\u05d2, second review of #1088: a guarded blow shows the full burst of a hit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "r.blocked ? { n: 6, speed: 120 } : { n: 14 }",
+     "new": "{ n: 14 }"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow"],
+   "expect_failed": ["test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow"]
+  },
+  {
+   "id": "GA-L11",
+   "what": "the plan's 5\u05d2, second review of #1088: stun and out are dropped on the way to hurt",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "stun: p.stun, down: !!p.down, out: !!p.out",
+     "new": "down: !!p.down, out: false"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow"],
+   "expect_failed": ["test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow"]
+  },
+  {
+   "id": "GA-L12",
+   "what": "the plan's 5\u05d2, second review of #1088: the reach of a longer weapon is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "['reach', 'low', 'high'].forEach(function (k) { if (p[k] !== undefined) q[k] = p[k]; });",
+     "new": ""
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow"],
+   "expect_failed": ["test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow"]
+  },
+  {
    "id": "GA-L3",
    "what": "the plan's 5\u05d2, review of #1088: land pushes the one it hits toward the striker",
    "mutations": [
