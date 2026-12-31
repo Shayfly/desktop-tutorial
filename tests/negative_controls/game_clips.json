@@ -6,6 +6,32 @@
  ],
  "controls": [
   {
+   "id": "GC-R1",
+   "what": "the plan's 5\u05d0, second review of #1069: art.motions drops the reach",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'reach': value.reach} if getattr(value, 'reach', None) is not None else {})}",
+     "new": "} if False else {})}"
+    }
+   ],
+   "targets": ["tests/test_game_clips.py::test_the_drawn_reach_of_a_strike_goes_from_the_clip_to_the_page_and_back_from_the_file"],
+   "expect_failed": ["test_the_drawn_reach_of_a_strike_goes_from_the_clip_to_the_page_and_back_from_the_file"]
+  },
+  {
+   "id": "GC-R2",
+   "what": "the plan's 5\u05d0, second review of #1069: the file read back drops the reach",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'reach': m['hit_reach']} if isinstance(m.get('hit_reach'), float) else {})}",
+     "new": "} if False else {})}"
+    }
+   ],
+   "targets": ["tests/test_game_clips.py::test_the_drawn_reach_of_a_strike_goes_from_the_clip_to_the_page_and_back_from_the_file"],
+   "expect_failed": ["test_the_drawn_reach_of_a_strike_goes_from_the_clip_to_the_page_and_back_from_the_file"]
+  },
+  {
    "id": "GCL1",
    "what": "the clips are asked for every account, not the owner's alone",
    "mutations": [

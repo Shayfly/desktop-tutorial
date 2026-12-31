@@ -823,3 +823,26 @@ def test_a_lunge_and_a_low_kick_are_measured_from_where_the_game_draws_him():
     kick = GM.make_motion(mp4_of(low()), role='rival', motion='strike-b', loop=False, in_place=False).reach
     assert slid is not None and plain is not None and slid > plain + 0.05, (plain, slid)          # 39 px of a 140 px figure is 0.075 more
     assert kick is not None and abs(kick - plain) < 0.05, (plain, kick)          # the leg reaches as far as the arm: the same reach, not two thirds of it
+
+
+def test_a_tail_behind_him_is_not_his_reach_and_a_reach_inside_his_body_is_none():
+    """The second review of #1069: the reach took the farther side, so a staff held behind the back (100 px) became the forward reach of an 80 px punch; and a reach no farther than
+    the body's half-width (an opponent with it never came close enough to strike) was kept. Now only the side the strike grew toward is measured, and a reach under
+    GM.HIT_REACH_FLOOR is None: the game keeps its constant. Measured on the frames themselves: a staff as long as the arm also moves _hit_index's frame (an older heuristic)."""
+    from PIL import Image, ImageDraw
+    def frames(*extra):
+        out = []
+        for boxes in ((), *extra):
+            im = Image.new('RGBA', (240, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+            d.rectangle((90, 40, 110, 200), fill=(200, 80, 80, 255))
+            for box in boxes:
+                d.rectangle(box, fill=(90, 60, 30, 255))
+            out.append((im,))
+        return out
+    staff = (0, 100, 90, 112)
+    keyed = frames((staff, (110, 100, 180, 112)))
+    keyed[0] = frames((staff,))[1]
+    assert abs(GM._hit_reach(keyed, 1, 160, 100.0) - 0.5) < 0.04         # the arm, 80 px of 160, not the staff's 100
+    left = frames(((20, 100, 90, 112),))
+    assert abs(GM._hit_reach(left, 1, 160, 100.0) - 0.5) < 0.04         # a strike to the left is measured to the left
+    assert GM._hit_reach(frames(()), 1, 160, 100.0) is None          # 10 px of 160: inside his own body

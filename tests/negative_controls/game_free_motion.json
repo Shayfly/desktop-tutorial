@@ -7,6 +7,45 @@
  ],
  "controls": [
   {
+   "id": "GFM-R4",
+   "what": "the plan's 5\u05d0, second review of #1069: a staff held behind the back becomes the reach of the punch",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "share = float(abs(now[0] - origin) if toward_left else abs(now[1] - origin)) / ref_h",
+     "new": "share = float(max(abs(now[0] - origin), abs(now[1] - origin))) / ref_h"
+    }
+   ],
+   "targets": ["tests/test_game_motion.py::test_a_tail_behind_him_is_not_his_reach_and_a_reach_inside_his_body_is_none"],
+   "expect_failed": ["test_a_tail_behind_him_is_not_his_reach_and_a_reach_inside_his_body_is_none"]
+  },
+  {
+   "id": "GFM-R5",
+   "what": "the plan's 5\u05d0, second review of #1069: a reach inside the body is kept, and the opponent never strikes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "if HIT_REACH_FLOOR <= share <= 3 else None",
+     "new": "if 0 < share <= 3 else None"
+    }
+   ],
+   "targets": ["tests/test_game_motion.py::test_a_tail_behind_him_is_not_his_reach_and_a_reach_inside_his_body_is_none"],
+   "expect_failed": ["test_a_tail_behind_him_is_not_his_reach_and_a_reach_inside_his_body_is_none"]
+  },
+  {
+   "id": "GFM-R6",
+   "what": "the plan's 5\u05d0, second review of #1069: the real g.motionInfo drops the reach, every game back to the constant in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "reach: typeof d.reach === 'number' && d.reach > 0 ? d.reach : null,",
+     "new": "reach: null,"
+    }
+   ],
+   "targets": ["tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_motion_info_gives_the_drawn_reach_of_a_strike_and_null_without_it"],
+   "expect_failed": ["test_motion_info_gives_the_drawn_reach_of_a_strike_and_null_without_it"]
+  },
+  {
    "id": "GFM-R2",
    "what": "the plan's 5\u05d0, review of #1069: the reach of a lunge is measured from the legs of the frame of the hit, short of the fist the game draws",
    "mutations": [

@@ -3,6 +3,7 @@ strip's own length, in the layout the platform carries. The MP4s are made by ffm
 Mutations: tests/negative_controls/game_clips.json."""
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -136,3 +137,18 @@ def test_a_bad_flag_value_stops_the_build_before_it_pays(monkeypatch):
     monkeypatch.setenv('OMNI_GAME_CLIPS', 'on')
     with pytest.raises(ValueError, match='OMNI_GAME_CLIPS'):
         builder._check_flags(SimpleNamespace(art_plan=object(), owner=True))
+
+
+def test_the_drawn_reach_of_a_strike_goes_from_the_clip_to_the_page_and_back_from_the_file(monkeypatch):
+    """The second review of #1069: each control covered one end (the measuring, or hits()); the three steps between them (art.motions, .omni/art.json and back, the page's check)
+    could each drop the reach and every game would go back to the constant in silence."""
+    art = drawn(monkeypatch, chars_limit=20_000_000)
+    paths = GM.paths_of(art)
+    reach = {(r, m): d['reach'] for r, by in paths['motions'].items() for m, d in by.items() if 'reach' in d}
+    assert reach and all(isinstance(v, float) and GM.HIT_REACH_FLOOR <= v <= 3 for v in reach.values()), paths['motions']
+    back = GM.paths_from_file(json.loads(json.dumps(GM.file_entries(art))), {p: 'x' for p in art.files})
+    assert {(r, m): d['reach'] for r, by in back['motions'].items() for m, d in by.items() if 'reach' in d} == reach
+    page = assemble.build_page('Studio.game({ init: function () {}, update: function () {}, draw: function () {} });', title='t', lang='en',
+                               art={'motions': paths['motions'], 'video_on': True})
+    r, m = next(iter(reach))
+    assert '"reach": %s' % reach[(r, m)] in page or '"reach":%s' % reach[(r, m)] in page

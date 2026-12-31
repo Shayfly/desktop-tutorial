@@ -369,16 +369,23 @@ def _hit_reach(keyed: list, hit, ref_h: int, origin: float):
         return None
     import numpy as np
     im = keyed[hit][0]
-    px = np.asarray(im.resize((max(1, im.width // 4), max(1, im.height // 4))), dtype='int16')
-    rgb = px[:, :, :3]
-    pale = (rgb.min(axis=2) > 200) & (rgb.max(axis=2) - rgb.min(axis=2) < 30)          # the white speed lines, as _hit_index leaves them out
-    figure = (px[:, :, 3] > 40) & ~pale
-    cols = np.nonzero(figure.any(axis=0))[0]
-    if len(cols) == 0:
+    def extent(frame):
+        q = np.asarray(frame.resize((max(1, frame.width // 4), max(1, frame.height // 4))), dtype='int16')
+        c = q[:, :, :3]; f = (q[:, :, 3] > 40) & ~((c.min(axis=2) > 200) & (c.max(axis=2) - c.min(axis=2) < 30))
+        cs = np.nonzero(f.any(axis=0))[0]
+        s = frame.width / q.shape[1]
+        return (cs[0] * s, (cs[-1] + 1) * s) if len(cs) else None
+    now, first = extent(im), extent(keyed[0][0])
+    if now is None:
         return None
-    scale = im.width / px.shape[1]
-    share = float(max(abs(cols[0] * scale - origin), abs((cols[-1] + 1) * scale - origin))) / ref_h
-    return round(share, 4) if share <= 3 else None
+    # only the side the strike grew toward: a tail, a cape or a staff held behind him is not the reach of the blow (review of #1069)
+    toward_left = first is not None and (first[0] - now[0]) > (now[1] - first[1])
+    share = float(abs(now[0] - origin) if toward_left else abs(now[1] - origin)) / ref_h
+    # a reach no farther than the body's own half-width: the opponent would never come close enough to strike (physics.js apart keeps 0.3 heights), so the game keeps its constant (review of #1069)
+    return round(share, 4) if HIT_REACH_FLOOR <= share <= 3 else None
+
+
+HIT_REACH_FLOOR = 0.25          # below it the drawn reach is no arm: the constant REACH table stays (physics.js BODY 0.15 x 2 = 0.3 apart; an opponent with less never strikes)
 
 
 def _active_range(frames: list) -> tuple:

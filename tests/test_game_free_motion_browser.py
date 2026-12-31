@@ -353,6 +353,16 @@ class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertGreater(seen.get(0, 0), 10, seen)
 
+    def test_motion_info_gives_the_drawn_reach_of_a_strike_and_null_without_it(self):
+        """The second review of #1069: nothing read reach from the real g.motionInfo, so a broken line there would send every game back to the constant in silence."""
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': dict(entry('hit', 2, False), hit=1, fps=10, reach=0.62), 'kick': dict(entry('hit', 2, False), hit=1, fps=10)}}}
+        check = ("var a = g.motionInfo('hero', 'hit'), b = g.motionInfo('hero', 'kick'); if (a && a.reach === 0.62 && b && b.reach === null) "
+                 "{ c.fillStyle = '#ff0080'; c.fillRect(0, 0, g.W, g.H); } ")
+        code = game('hit').replace("c.fillRect(-10, -10, g.W + 20, g.H + 20);", "c.fillRect(-10, -10, g.W + 20, g.H + 20); " + check)
+        seen, _, errors = run(page(code, art=art), FILES, [(255, 0, 128)], seconds_before=0.3)
+        self.assertEqual(errors, [])
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
     def test_a_motion_started_again_with_since_plays_from_its_first_frame(self):
         art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': entry('hit', 2, False)}}}
         again, _, _ = run(page(game('hit', extra=', since: g.time'), art=art), FILES, [HIT[0], HIT[1]], seconds_before=0.6)          # started again every frame: never past the first
