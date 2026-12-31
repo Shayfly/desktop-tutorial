@@ -3,9 +3,9 @@
  "path": "omni_prod/game_free/physics.js",
  "deleted_sha256": "09079465690c23c27a5eebca8271a0cced72767ef33c01b38d1fd8e1833a0242",
  "reason": "The games-quality plan of 2026-12-30, 5א: lines rewritten to carry the strike's measured reach on its frame of contact (one more key or field on the same line). Nothing is removed.",
- "pr": "pending",
+ "pr": "1069",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-30",
- "signature_note": "pending: prepared by Claude Code, waiting for the owner's signature; not signed by Claude"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-31 (he answered yes to signing the four declarations of #1069): the change upgrades the system. Why: a strike hits where the drawn arm or leg reaches; Claude Code checked that the rewritten lines only add text."
 }
