@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/physics.js",
+ "deleted_sha256": "16fd6d09f598da4b7bcfa42573b3e3fa9dab2d5a00fb418d05fb406a43d9708c",
+ "reason": "The wall loop of moveOnce: x0 = x1 = -999 left only the inner loop, so a body taller than a tile touching a wall was thrown to x -40000 (owner's review of #1067). The line is replaced by the same loop with a flag that stops both loops; nothing is loosened. Test NothingPassesThroughAWall::test_a_body_two_or_three_tiles_tall..., controls GA-T4, GA-T5.",
+ "pr": "1067",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "pending: prepared by Claude Code, waiting for the owner's signature; not signed by Claude"
+}
