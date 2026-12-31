@@ -197,6 +197,18 @@ class NothingPaintsOverTheTopBar(unittest.TestCase):
             found = self.covered(COVERED.replace('<header><a href="#top">נוגה</a></header>', head), 'mobile')
             self.assertTrue(found and 'is painted over' in found[0]['detail'], (head[:40], found))
 
+    def test_a_fixed_bar_inside_a_collapsed_wrapper_is_still_checked(self):
+        head = '<div style="height:0;overflow:hidden"><header style="position:fixed;top:0;left:0;right:0;z-index:1"><a href="#top">נוגה</a></header></div>'
+        found = self.covered(COVERED.replace('<header><a href="#top">נוגה</a></header>', head), 'mobile')
+        self.assertTrue(found and 'is painted over' in found[0]['detail'], found)
+
+    def test_a_header_that_a_script_pins_only_on_scroll_is_still_checked(self):
+        pin = ('<script>addEventListener("scroll",()=>{const h=document.querySelector("header");'
+               'h.style.position=scrollY>0?"fixed":"static";h.style.width="100%";h.style.top="0"})</script></body>')
+        page = COVERED.replace('header{position:sticky;top:0;', 'header{').replace('</body>', pin)
+        found = self.covered(page, 'mobile')
+        self.assertTrue(found and 'is painted over' in found[0]['detail'], found)
+
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
         return [f for f in report['findings'] if f['kind'] == 'header_covered']
@@ -262,8 +274,21 @@ class NoEmblemBesideTheName(unittest.TestCase):
     def test_a_strip_beside_the_name_is_not_the_name(self):
         nav = '<nav><a href="#a">שיעורים</a></nav>'
         for header in ('<div><span>📞 050-1234567</span></div><a href="#top">נוגה</a>', '<span>★ 4.9</span><a href="#top">נוגה</a>',
-                       '<a href="#top">נוגה</a><span>★ 4.9 לנוגה בגוגל</span>'):
+                       '<a href="#top">נוגה</a><span>★ 4.9 לנוגה בגוגל</span>',
+                       '<a href="#top">נוגה <span>★ 4.9 לנוגה בגוגל</span></a>'):
             self.assertIsNone(self.marks(header + nav), header)
+
+    def test_a_strip_with_an_icon_beside_the_name_is_not_a_mark(self):
+        nav, icon = '<nav><a href="#a">שיעורים</a></nav>', '<svg width="16" height="16"><circle cx="8" cy="8" r="6"/></svg>'
+        strip, name = f'<div>{icon}<span>050-1234567</span></div>', '<a href="#top">נוגה</a>'
+        for header in (strip + name, name + strip, f'<div>{strip}{name}</div>', '<span>★ 4.9 לנוגה בגוגל</span>' + name):
+            self.assertIsNone(self.marks(header + nav), header)
+        self.assertEqual(self.marks(f'<div>{icon}{name}</div>' + nav), 'a <svg>')
+
+    def test_an_emoji_in_a_name_written_differently_is_a_mark(self):
+        for written in ('☕ קפה־נוגה', 'קפה-🌸-נוגה', '☕ נוגה קפה'):
+            self.assertEqual(self.marks(f'<a href="#top">{written}</a><nav><a href="#a">תפריט</a></nav>', 'קפה נוגה'),
+                             'an emoji or symbol character', written)
 
     def test_a_symbol_in_the_second_part_of_a_split_name_is_a_mark(self):
         header = '<a href="#top"><span>סטודיו</span> <span>🌸 נוגה</span></a><nav><a href="#a">שיעורים</a></nav>'

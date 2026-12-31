@@ -69,7 +69,9 @@
     "test_a_bar_above_the_page_is_clean_and_a_see_through_one_is_not",
     "test_a_white_page_behind_the_text_does_not_back_a_see_through_bar",
     "test_rows_that_cover_a_wrapped_header_are_found",
-    "test_a_bar_whose_line_runs_off_the_screen_is_still_checked"
+    "test_a_bar_whose_line_runs_off_the_screen_is_still_checked",
+    "test_a_fixed_bar_inside_a_collapsed_wrapper_is_still_checked",
+    "test_a_header_that_a_script_pins_only_on_scroll_is_still_checked"
    ],
    "envs": [
     "browser"
@@ -403,7 +405,8 @@
    ],
    "expect_failed": [
     "test_a_symbol_in_the_names_own_text_is_a_mark",
-    "test_a_symbol_in_the_second_part_of_a_split_name_is_a_mark"
+    "test_a_symbol_in_the_second_part_of_a_split_name_is_a_mark",
+    "test_an_emoji_in_a_name_written_differently_is_a_mark"
    ],
    "envs": [
     "browser"
@@ -460,7 +463,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "((!name || el.textContent.includes(name)) && (n === named || n.parentElement === el))",
+     "old": "((!name || el.textContent.includes(name) || !head.textContent.includes(name)) && (n === named || n.parentElement === el))",
      "new": "(n === named || n.parentElement === el || (!!name && n.textContent.includes(name)))"
     }
    ],
@@ -529,6 +532,106 @@
    ],
    "expect_failed": [
     "test_a_bar_whose_line_runs_off_the_screen_is_still_checked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the first text of the header is read as the brand even when a later one is the declared name",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "texts.find(n => part(n.textContent)) || texts.find(n => whole(n.textContent)) || texts[0]",
+     "new": "texts[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_strip_with_an_icon_beside_the_name_is_not_a_mark"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a phone strip's icon beside the name is read as an emblem",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if (beside.some(s => s.contains(e))) continue;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_strip_with_an_icon_beside_the_name_is_not_a_mark"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a fixed bar is clipped away by a wrapper that cannot clip it",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "a = getComputedStyle(a).position === 'fixed' ? null : a.parentElement",
+     "new": "a = a.parentElement"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_fixed_bar_inside_a_collapsed_wrapper_is_still_checked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "an emoji in a name written differently from the declared one passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": " || !head.textContent.includes(name)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_an_emoji_in_a_name_written_differently_is_a_mark"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a page is taken to have no bar from its look at the top alone, so a header a script pins on scroll passes",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "for y in (places[0], places[len(places) // 2], places[-1]):",
+     "new": "for y in (0,):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_header_that_a_script_pins_only_on_scroll_is_still_checked"
    ],
    "envs": [
     "browser"

@@ -1664,33 +1664,46 @@ NAME_JS = r"""() => { const head = document.querySelector('[data-148-part="heade
 EMBLEM_JS = r"""(name) => { const head = document.querySelector('[data-148-part="header"]') || document.querySelector('header'); if (!head) return null;
   const seen = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
   const OTHER = 'a, button, nav, input, label, summary, [role="button"], [role="dialog"], [data-148-panel]';
+  const PICTOGRAPH = /\p{Extended_Pictographic}|[\u25A0-\u27BF]/u;
+  const typed = new Set([...'\u00A9\u00AE\u2122\uFE0F\u200D', ...(name || '')]);
+  // a strip before the name (a phone, a rating) is not the name; a node holding only words of the declared name is a part of it
+  const words = (t) => [...t].filter(c => typed.has(c) || !PICTOGRAPH.test(c)).join('').replace(/\s+/g, ' ').trim();
+  const part = (t) => { const w = words(t); return !!name && /\p{L}/u.test(w) && (' ' + name + ' ').includes(' ' + w + ' '); };
+  const whole = (t) => !!name && (' ' + words(t) + ' ').includes(' ' + name + ' ');
   let el = head.querySelector('[data-148-brand]');
-  if (!el) { const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
-    for (let node = walk.nextNode(); node && !el; node = walk.nextNode()) {
+  if (!el) { const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT), texts = [];
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const at = node.parentElement;
-      if (node.textContent.trim().length > 1 && seen(at) && !at.closest('button, nav, label, summary, [role="dialog"], [data-148-panel], svg')) el = at; } }
+      if (node.textContent.trim().length > 1 && seen(at) && !at.closest('button, nav, label, summary, [role="dialog"], [data-148-panel], svg')) texts.push(node); }
+    // the brand is the first text that reads as the declared name, else the first text
+    const brand = texts.find(n => part(n.textContent)) || texts.find(n => whole(n.textContent)) || texts[0];
+    el = brand && brand.parentElement; }
   if (!el) return null;
-  let box = el.closest('a') || el;
+  const inner = el.closest('a') || el;
+  let box = inner;
   const up = box.parentElement;
   if (up && up !== head && head.contains(up) && ![...up.querySelectorAll(OTHER)].some(x => x !== box && !box.contains(x))) box = up;
+  // a strip with words of its own (a phone, a status) keeps its icon: it is not part of the lockup
+  const said = (s) => { const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT); let out = '';
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest('svg')) out += ' ' + n.textContent;
+    return out.replace(/\s+/g, ' ').trim(); };
+  const strip = (s) => !s.contains(el) && !el.contains(s) && /[\p{L}\p{N}]{2}/u.test(said(s)) && !part(said(s)) && !whole(said(s));
+  const beside = [box.previousElementSibling, box.nextElementSibling, ...(box === inner ? [] : box.children)].filter(s => s && strip(s));
   const near = [box, ...box.querySelectorAll('*')];
   for (const side of [box.previousElementSibling, box.nextElementSibling])
     if (side && !side.matches(OTHER) && !side.querySelector(OTHER)) near.push(side, ...side.querySelectorAll('*'));
   const painted = (s) => s.backgroundImage !== 'none' || !/^(transparent|rgba\(.*, 0\))$/.test(s.backgroundColor)
     || (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none' && parseFloat(s.borderLeftWidth) > 0);
-  const PICTOGRAPH = /\p{Extended_Pictographic}|[\u25A0-\u27BF]/u;
   // beside the name a text is a mark only when it is symbols alone; the name's own text holds none at all. The legal signs
   // and the characters of the declared name are type
   const letters = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let named = null;
   for (let n = letters.nextNode(); n && !named; n = letters.nextNode()) if (/\p{L}/u.test(n.textContent)) named = n;
-  const typed = new Set([...'\u00A9\u00AE\u2122\uFE0F\u200D', ...(name || '')]);
-  // a strip before the name (a phone, a rating) is not the name; a node holding only words of the declared name is a part of it
-  const words = (t) => [...t].filter(c => typed.has(c) || !PICTOGRAPH.test(c)).join('').replace(/\s+/g, ' ').trim();
-  const part = (t) => { const w = words(t); return !!name && /\p{L}/u.test(w) && (' ' + name + ' ').includes(' ' + w + ' '); };
-  const own = (n) => part(n.textContent) || ((!name || el.textContent.includes(name)) && (n === named || n.parentElement === el));
+  // a header that writes the name differently from the declared one still has its own text judged as the name
+  const own = (n) => part(n.textContent) || ((!name || el.textContent.includes(name) || !head.textContent.includes(name)) && (n === named || n.parentElement === el));
   const drawn = (t) => [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));
   const symbol = (t) => !/[\p{L}\p{N}]/u.test(t) && drawn(t);
   for (const e of near) {
+    if (beside.some(s => s.contains(e))) continue;
     if (!seen(e) || e.closest('img') || (e.parentElement && e.parentElement.closest('svg'))) continue;
     const tag = e.tagName.toLowerCase(), r = e.getBoundingClientRect(), big = r.width >= 6 && r.height >= 6;
     if ((tag === 'svg' || tag === 'canvas') && big) return 'a <' + tag + '>';

@@ -213,7 +213,8 @@ HEADER_AUDIT = r"""() => {
   const live = (e, r) => {
     if (e.closest('[inert]')) return null;
     let left = Math.max(r.left, 0), right = Math.min(r.right, vw), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, vh);
-    for (let a = e; a && a !== body && a !== root; a = a.parentElement) { const s = getComputedStyle(a), b = a.getBoundingClientRect();
+    for (let a = e; a && a !== body && a !== root; a = getComputedStyle(a).position === 'fixed' ? null : a.parentElement) {
+      const s = getComputedStyle(a), b = a.getBoundingClientRect();                  // nothing above a fixed box clips it
       if (s.overflowX !== 'visible') { left = Math.max(left, b.left); right = Math.min(right, b.right); }
       if (s.overflowY !== 'visible') { top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); } }
     return right - left > 1 && bottom - top > 1 && document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(e)
@@ -275,15 +276,28 @@ HEADER_AUDIT = r"""() => {
 }"""
 
 
+# position is a style, not a scroll state: a page with no such element, and no script that could make one, has no top bar
+HAS_BAR = r"""() => [...document.body.querySelectorAll('*')].some(e => ['fixed', 'sticky'].includes(getComputedStyle(e).position))"""
+
+
 def header_scan(page):
     """The top bars of the open page at the start of the scroll and further down. A finding is read twice, the second time after
     a moment: a bar that fades its background in is not judged mid-way."""
     found = {}
     top = page.evaluate("document.documentElement.scrollHeight - innerHeight")
     high = page.evaluate("innerHeight")
-    for y in sorted({min(v, max(top, 0)) for v in [8, 40, 100, 180, 280, 400, 550, 700] + [high * k // 2 for k in range(2, 13)]}):
+    def at(y):
         page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", y)
-        page.wait_for_timeout(120)
+        page.wait_for_timeout(60)                     # a scroll handler runs in the next frame; a finding is read twice
+
+    places = sorted({min(v, max(top, 0)) for v in [8, 40, 100, 180, 280, 400, 550, 700] + [high * k // 2 for k in range(2, 13)]})
+    barred = page.evaluate(HAS_BAR)
+    if not barred and page.evaluate("!!document.querySelector('script, [onload], [onscroll]')"):
+        for y in (places[0], places[len(places) // 2], places[-1]):     # a script may pin the header only once it scrolls
+            at(y)
+            barred = barred or page.evaluate(HAS_BAR)
+    for y in places if barred else ():                             # the full walk costs seconds: only where there is a bar
+        at(y)
         if page.evaluate(HEADER_AUDIT):
             page.wait_for_timeout(700)
             for hit in page.evaluate(HEADER_AUDIT):
