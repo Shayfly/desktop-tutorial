@@ -375,3 +375,75 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+class ABlowLandsInOneStepOrNotAtAll(unittest.TestCase):
+    """The games-quality plan of 2026-12-30, 5ג, the owner's answer of 2026-12-31 ("one action in the engine, only on a hit"): Studio.actor land(target) does the blow, the sound, the sparks,
+    the stop and the shake, or the kicked ball, all on the one step of ev.contact, and nothing of it on a miss or at any other step. Mutation: tests/negative_controls/game_actor.json, GA-L1, GA-L2."""
+
+    SETUP = """const g = world(Object.assign({ block: [8, 8, false, null] }, M)), log = []; g.sound = { play: n => log.push(['sound', n, g.time]) }; g.burst = (x, y, o) => log.push(['burst', Math.round(x), g.time, o.n]);
+      g.hitstop = ms => log.push(['hitstop', ms, g.time]); g.shake = v => log.push(['shake', v, g.time]);
+      const a = A(g, 'hero', { x: 300, y: 500, tall: 200 }), b = A(g, 'foe', { x: 380, y: 500, face: -1, tall: 200 }); const strike = (word, at, opts) => { const seen = []; a.act(word);
+        for (let i = 0; i < 40; i++) { const ev = step(g, a); if (at) at(i); b.update(1 / 60); if (ev.contact) { const r = a.land(at && at.target || b, opts); seen.push([r, g.time, b.state]); } } return seen; }; """
+
+    def test_on_a_hit_everything_happens_on_the_step_of_contact_and_on_a_miss_nothing_does(self):
+        r = node(self.SETUP + """const hit = strike('punch'); out.hit = hit.map(x => x[0]); out.sameStep = log.every(e => e[2] === hit[0][1]); out.log = log.map(e => e.slice(0, 2)); out.state = hit[0][2]; out.blows = b.blows;
+          log.length = 0; b.place(600, 500, -1); out.miss = strike('punch').map(x => x[0]); out.missLog = log.length; out.missState = b.blows;
+          b.place(380, 500, -1); const gd = strike('punch', i => b.hold('block')); out.guard = gd.map(x => x[0]); out.guardLog = log.map(e => e.slice(0, 2));""")
+        self.assertEqual(r['hit'], [{'x': 350, 'y': 357, 'blocked': False, 'landed': True}])
+        self.assertTrue(r['sameStep'])
+        self.assertEqual(r['log'], [['sound', 'hit'], ['burst', 350], ['hitstop', 70], ['shake', 0.2]])
+        self.assertEqual((r['state'], r['blows']), ('hurt', 1))
+        self.assertEqual((r['miss'], r['missLog'], r['missState']), ([None], 0, 1))          # no blow more than the first
+        self.assertEqual(r['guard'][0]['blocked'], True)
+        self.assertEqual(r['guardLog'], [['sound', 'land'], ['burst', 350]])
+
+    def test_a_kicked_ball_moves_on_the_step_of_contact_and_a_missed_one_does_not_move(self):
+        r = node(self.SETUP + """const ball = { x: 360, y: 450, r: 10, vx: 0, vy: 0 }, at = () => {}; at.target = ball; const k = strike('kick', at); out.k = [k.length, ball.vx, ball.vy, log.map(e => e[1])];
+          log.length = 0; const far = { x: 900, y: 450, r: 10, vx: 0, vy: 0 }, at2 = () => {}; at2.target = far; strike('kick', at2); out.far = [far.vx, far.vy, log.length];""")
+        self.assertEqual(r['k'], [1, 600, -200, ['kick', 360, 70, 0.2]])
+        self.assertEqual(r['far'], [0, 0, 0])
+
+    def test_land_at_the_press_or_a_step_late_is_an_error(self):
+        r = node(self.SETUP + """const t = f => { try { f(); return false; } catch (e) { return /ev.contact/.test(e.message); } }; a.act('punch'); out.press = t(() => a.land(b));
+          let late = null; for (let i = 0; i < 40; i++) { const ev = step(g, a); if (late === true) { out.late = t(() => a.land(b)); late = false; } if (ev.contact) late = true; } out.unknown = (() => { try { a.land(b, { damage: 3 }); } catch (e) { return true; } return false; })();""")
+        self.assertEqual(r, {'press': True, 'late': True, 'unknown': True})
+
+    def test_the_prompt_teaches_land_on_the_step_of_contact(self):
+        part = PR.API[PR.API.index('CHARACTERS THAT MOVE AND FIGHT'):PR.API.index("THE CUSTOMER'S OWN PICTURES")]
+        self.assertIn('var r = ev.contact && s.p.land(s.r);', part)
+        self.assertIn('Never call it outside the step of ev.contact', part)
+
+    def test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first(self):
+        """The review of #1088: the way of the push, a fall, hitstop 0, the burst and the sound reach the kit; a wrong option is an error before anything happens; the same target twice is an error."""
+        r = node(self.SETUP + """let seen = null; const orig = b.hurt; b.hurt = q => { seen = q; return orig(q); };
+          strike('punch', null, { down: true, push: 120, hitstop: 0, burst: { n: 3 }, sound: 'coin' }); out.hurt = seen; out.log = log.map(e => e.slice(0, 2).concat(e[0] === 'burst' ? [e[3]] : []));
+          b.place(380, 500, -1); for (let i = 0; i < 120; i++) { step(g, a); b.update(1 / 60); } log.length = 0; const blows = b.blows; let bad = null, twice = null; a.act('punch');
+          for (let i = 0; i < 40; i++) { const ev = step(g, a); b.update(1 / 60); if (ev.contact) { try { a.land(b, { hitstop: 'x' }); } catch (e) { bad = /hitstop/.test(e.message); } a.land(b); try { a.land(b); } catch (e) { twice = /already/.test(e.message); } } }
+          out.bad = [bad, twice, b.blows - blows, log.filter(e => e[0] === 'sound').length];""")
+        self.assertEqual(r['hurt'], {'dir': 1, 'push': 120, 'down': True, 'out': False})
+        self.assertEqual(r['log'], [['sound', 'coin'], ['burst', 350, 3], ['shake', 0.2]])          # hitstop 0: no stop
+        self.assertEqual(r['bad'], [True, True, 1, 1])          # the wrong option did nothing; the second land on him in that step did nothing
+
+    def test_seen_from_above_a_kicked_ball_goes_the_way_he_runs(self):
+        r = node("""const g = world(M), log = []; g.sound = { play: n => log.push(n) }; g.burst = () => {}; g.hitstop = () => {}; g.shake = () => {};
+          const a = A(g, 'hero', { x: 0, y: 0, tall: 80, sport: true, above: true }); a.place(0, 0); step(g, a, p => p.go(0, 1)); a.x = a.y = 0; const ball = { x: 0, y: 20, r: 6, vx: 0, vy: 0 };
+          a.act('kick'); for (let i = 0; i < 40; i++) { const ev = step(g, a); if (ev.contact) out.r = a.land(ball, { speed: 500 }); } out.v = [Math.round(ball.vx), Math.round(ball.vy)]; out.log = log;""")
+        self.assertEqual((r['v'], r['log'], r['r']['landed']), ([0, 500], ['kick'], True))
+
+    def test_a_sound_it_does_not_have_or_a_freeze_for_good_is_an_error_before_the_blow(self):
+        """The second review of #1088: an unknown sound name hurt the target and only then threw (the kit's play fails on it), and hitstop Infinity froze the game for good."""
+        r = node(self.SETUP + """g.sound.names = () => ['hit', 'kick', 'land', 'coin']; const out2 = {};
+          for (const [k, o] of [['name', { sound: 'boot' }], ['frozen', { hitstop: Infinity }], ['long', { hitstop: 900 }]]) { let err = null; const blows = b.blows;
+            try { strike('punch', null, o); } catch (e) { err = e.message; } out2[k] = [err && /no sound named boot|at most 500|number/.test(err), b.blows - blows]; }
+          out.bad = out2; log.length = 0; strike('punch', null, { sound: false }); out.quiet = log.filter(e => e[0] === 'sound').length;""")
+        self.assertEqual(r['bad'], {'name': [True, 0], 'frozen': [True, 0], 'long': [True, 0]})          # nothing landed
+        self.assertEqual(r['quiet'], 0)          # sound: false is silence, for the game's own g.sound.tone
+
+    def test_a_guarded_blow_is_small_and_stun_out_and_reach_reach_the_blow(self):
+        """The second review of #1088: these options were honoured but nothing would have caught a change."""
+        r = node(self.SETUP + """b.place(380, 500, -1); strike('punch', i => b.hold('block')); out.guard = log.filter(e => e[0] === 'burst').map(e => e[3]);
+          b.place(380, 500, -1); for (let i = 0; i < 120; i++) { step(g, a); b.update(1 / 60); } let seen = null; const h = b.hurt; b.hurt = q => { seen = q; return h(q); };
+          strike('punch', null, { stun: 0.9, out: true }); out.hurt = seen && [seen.stun, seen.out];
+          const c = A(g, 'far', { x: 560, y: 500, face: -1, tall: 200 }); const t = i => {}; t.target = c; out.short = strike('punch', t).map(x => !!x[0]); out.long = strike('punch', t, { reach: 300 }).map(x => !!(x[0] && x[0].landed));""")
+        self.assertEqual((r['guard'], r['hurt'], r['short'], r['long']), ([6], [0.9, True], [False], [True]))
