@@ -5,6 +5,11 @@
 - AFTER REVIEW OF #1062: `header_covered` blocks on the full-page route only (advisory elsewhere: no replay of stored products); its false positives, the emblem check's and the cut of a punctuated name are fixed; a flag-off identity change is declared as `header-covered-visual-qa`, signed.
 - NOT CHECKED: whether the logo tool is configured on the API host (the card is not shown without it); the false-positive rate of `header_covered` on stored production products; which of the two sources drew the emblem of the live build.
 - OPEN, for the owner: the generated symbol is still made and paid for, and is used in the favicons and the share picture only. This narrows the 2026-12-28 engine spec ("20-30 pictures and a logo").
+# 2026-12-30 - Free page: the contact form reaches WhatsApp with what the visitor typed (Claude Code; branch `claude/free-page-whatsapp-form`; a new task to upgrade the results the customer sees)
+
+- BUG, reproduced in Chromium on main 9313e88, navigation intercepted: the free page's form asked for `wa.me/N?name=..&phone=..&topic=..` with no `text`, the only part WhatsApp pre-fills.
+- IMPLEMENTED, NOT VERIFIED LIVE: the platform adds one script that writes `?text=` from every filled field, exempt from the writer's script rules only byte for byte for the site's number. A stored page gets it on its next change. After the review of #1086: a refused or made-up send stays unsent, a new-tab form stays one, the gate requires the script. Open: a page script that stops the event or calls `form.submit()` gets the plain GET, which the policy holds to wa.me and not to a number.
+- VERIFIED LOCALLY: `tests/test_site_full_page.py`, spec `site_form_script` 10/10, `site_full_page` 88/88, `site_engine_guards` 10/10. FP35's test now sends by `f.submit()`: `form-action` does not govern the script's navigation.
 
 # 2026-12-28 - Website engine stage 1 joined: P1 + P2 + P3 + P4 (Claude Code; branch `claude/free-site-engine`; a new task to upgrade the results the customer sees)
 
