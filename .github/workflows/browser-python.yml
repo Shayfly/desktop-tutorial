@@ -234,6 +234,7 @@ jobs:
         env:
           NC_ENV: browser
           NC_SCOPE: declared
+          NC_JOBS: '2'
         run: python scripts/run_negative_controls.py site_logo_and_header
       - name: No test may be skipped
         if: always()

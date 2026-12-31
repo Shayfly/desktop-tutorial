@@ -1622,16 +1622,21 @@ EMBLEM_JS = r"""(name) => { const head = document.querySelector('[data-148-part=
   const painted = (s) => s.backgroundImage !== 'none' || !/^(transparent|rgba\(.*, 0\))$/.test(s.backgroundColor)
     || (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none' && parseFloat(s.borderLeftWidth) > 0);
   const PICTOGRAPH = /\p{Extended_Pictographic}|[\u25A0-\u27BF]/u;
-  // a text is a mark only when it is symbols alone; the legal signs and the characters of the declared name are type
+  // beside the name a text is a mark only when it is symbols alone; the name's own text holds none at all. The legal signs
+  // and the characters of the declared name are type
+  const letters = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let named = null;
+  for (let n = letters.nextNode(); n && !named; n = letters.nextNode()) if (/\p{L}/u.test(n.textContent)) named = n;
+  const own = (n) => n === named || n.parentElement === el || (!!name && n.textContent.includes(name));
   const typed = new Set([...'\u00A9\u00AE\u2122\uFE0F\u200D', ...(name || '')]);
-  const symbol = (t) => !/[\p{L}\p{N}]/u.test(t) && [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));
+  const drawn = (t) => [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));
+  const symbol = (t) => !/[\p{L}\p{N}]/u.test(t) && drawn(t);
   for (const e of near) {
     if (!seen(e) || e.closest('img') || (e.parentElement && e.parentElement.closest('svg'))) continue;
     const tag = e.tagName.toLowerCase(), r = e.getBoundingClientRect(), big = r.width >= 6 && r.height >= 6;
     if ((tag === 'svg' || tag === 'canvas') && big) return 'a <' + tag + '>';
     if (!['img', 'br', 'picture'].includes(tag) && big && !e.textContent.trim() && !e.querySelector('img, svg, canvas') && painted(getComputedStyle(e)))
       return 'a shape drawn by CSS';
-    for (const node of e.childNodes) if (node.nodeType === 3 && symbol(node.textContent)) return 'an emoji or symbol character';
+    for (const node of e.childNodes) if (node.nodeType === 3 && (own(node) ? drawn : symbol)(node.textContent)) return 'an emoji or symbol character';
     for (const pseudo of ['::before', '::after']) {
       const s = getComputedStyle(e, pseudo);
       if (s.content === 'none' || s.content === 'normal' || s.display === 'none') continue;

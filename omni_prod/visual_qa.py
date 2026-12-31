@@ -208,27 +208,30 @@ HEADER_AUDIT = r"""() => {
   const MEDIA = ['IMG', 'VIDEO', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SVG'];
   const textRects = (e) => [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim())
     .flatMap(n => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()]; });
+  // a closed menu (max-height:0, a 0fr row, clip-path, inert) is laid out but shows nothing: the point must hit the element
+  const live = (e, r) => !e.closest('[inert]') && document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).includes(e);
   const content = (bar) => [bar, ...bar.querySelectorAll('*')].filter(shown)
-    .flatMap(e => MEDIA.includes(e.tagName.toUpperCase()) ? [e.getBoundingClientRect()] : textRects(e)).filter(r => r.width > 1 && r.height > 1);
+    .flatMap(e => (MEDIA.includes(e.tagName.toUpperCase()) ? [e.getBoundingClientRect()] : textRects(e)).filter(r => r.width > 1 && r.height > 1 && live(e, r)));
+  const free = document.createElement('style'); free.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
+  document.head.appendChild(free);                                     // every element answers elementsFromPoint
   const bars = [...body.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e);
     if ((s.position !== 'fixed' && s.position !== 'sticky') || !shown(e) || parseInt(s.zIndex) < 0 || e.closest('[aria-hidden="true"]')) return false;
     const r = e.getBoundingClientRect(); return r.top <= 4 && r.top >= -4 && r.bottom > 20 && r.width >= vw * 0.6 && r.height <= vh * 0.35 && content(e).length > 0; });
-  if (!bars.length) return [];
-  const free = document.createElement('style'); free.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
-  document.head.appendChild(free);
+  if (!bars.length) { free.remove(); return []; }
   const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   const paints = (e, x, y) => { if (!shown(e) || faint(e)) return false;
     if (e.closest('svg') || MEDIA.includes(e.tagName.toUpperCase())) return true;
     return painted(getComputedStyle(e)) || textRects(e).some(r => inside(r, x, y)); };
   const up = (e, test) => { for (let a = e; a && a !== body && a !== root; a = a.parentElement) if (test(a)) return a; return null; };
-  const header = (e) => e.matches('header, nav, [data-148-part="header"]') || !!e.querySelector('nav') || !!e.closest('header');
+  const HEAD = 'header, nav, [data-148-part="header"]';
+  const header = (e) => e.matches(HEAD) || !!e.querySelector(HEAD) || !!e.closest('header');
   const found = [];
   for (const bar of bars) {
     const r = bar.getBoundingClientRect(), own = content(bar);
     // the painted part of the bar: all of it when it or a wrapper has a background, else its painted boxes and its content
     const boxes = [...own];
     if (up(bar, backed)) boxes.push(r);
-    for (const e of bar.querySelectorAll('*')) if (shown(e) && backed(e)) { const b = e.getBoundingClientRect();
+    for (const e of bar.querySelectorAll('*')) if (shown(e) && backed(e) && live(e, e.getBoundingClientRect())) { const b = e.getBoundingClientRect();
       const round = Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, b.height / 2);
       boxes.push({left: b.left + round, right: b.right - round, top: b.top, bottom: b.bottom}); }
     const points = [];
@@ -246,12 +249,13 @@ HEADER_AUDIT = r"""() => {
         if (row && !header(row) && !header(bar)) continue;             // sticky sections that stack over one another
         found.push({bar: label(bar), kind: 'over', who: label(hit)}); break;
       }
+      const under = stack.find(e => !bar.contains(e) && !e.contains(bar) && !faint(e));
       let solid = 0;
-      for (const e of stack) { if (!bar.contains(e) && !(e !== body && e !== root && e.contains(bar))) continue;
+      for (const e of stack) { if (e === under) break;              // what lies below the passing text backs nothing
+        if (!bar.contains(e) && !(e !== body && e !== root && e.contains(bar))) continue;
         for (const s of [getComputedStyle(e), getComputedStyle(e, '::before'), getComputedStyle(e, '::after')]) {
           if (s.backgroundImage !== 'none' || (s.backdropFilter && s.backdropFilter !== 'none')) solid = 1;
           solid = Math.max(solid, alpha(s.backgroundColor) * parseFloat(getComputedStyle(e).opacity)); } }
-      const under = stack.find(e => !bar.contains(e) && !e.contains(bar) && !faint(e));
       if (solid < 0.6 && scrollY >= r.height && under && !up(under, a => getComputedStyle(a).position === 'fixed') && shown(under)
           && textRects(under).some(t => inside(t, x, y))) {
         found.push({bar: label(bar), kind: 'through', who: label(under)}); break; }

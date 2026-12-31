@@ -66,7 +66,9 @@
    ],
    "expect_failed": [
     "test_a_hero_over_the_sticky_bar_is_found_on_both_screens",
-    "test_a_bar_above_the_page_is_clean_and_a_see_through_one_is_not"
+    "test_a_bar_above_the_page_is_clean_and_a_see_through_one_is_not",
+    "test_a_white_page_behind_the_text_does_not_back_a_see_through_bar",
+    "test_rows_that_cover_a_wrapped_header_are_found"
    ],
    "envs": [
     "browser"
@@ -249,8 +251,13 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "const symbol = (t) => !/[\\p{L}\\p{N}]/u.test(t) && [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));",
+     "old": "const symbol = (t) => !/[\\p{L}\\p{N}]/u.test(t) && drawn(t);",
      "new": "const symbol = (t) => PICTOGRAPH.test(t);"
+    },
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "const drawn = (t) => [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));",
+     "new": "const drawn = (t) => PICTOGRAPH.test(t);"
     }
    ],
    "targets": [
@@ -357,6 +364,86 @@
    "expect_failed": [
     "test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed",
     "test_a_resume_from_the_spec_checkpoint_places_them_too"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a white wrapper below the passing text backs a see-through bar",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if (e === under) break;",
+     "new": "if (false) break;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_white_page_behind_the_text_does_not_back_a_see_through_bar"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "an emoji in the brand name's own text passes as a symbol beside words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "(own(node) ? drawn : symbol)",
+     "new": "symbol"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_symbol_in_the_names_own_text_is_a_mark"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a closed or clipped menu counts as content of the bar",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "const live = (e, r) => !e.closest('[inert]') && document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).includes(e);",
+     "new": "const live = (e, r) => true;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_reported_on_any_of_them"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a header inside the bar wrapper is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "!!e.querySelector(HEAD)",
+     "new": "!!e.querySelector('nav')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_rows_that_cover_a_wrapped_header_are_found"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

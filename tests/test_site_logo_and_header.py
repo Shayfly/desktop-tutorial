@@ -145,6 +145,12 @@ CLEAN = {
     'rows that stack over one another': _plain('.r{position:sticky;top:0;height:240px;padding:16px;box-sizing:border-box}', '<header><a href="#top">נוגה</a></header>',
                                                _TEXT * 10 + ''.join(f'<section class="r" style="background:{c}"><h2>שירות</h2>{_TEXT}</section>'
                                                                     for c in ('#fee', '#efe', '#eef')) + _TEXT * 30),
+    'a closed menu with no height': _plain(_BAR + '.m{position:absolute;top:100%;right:0;left:0;max-height:0;overflow:hidden;background:#fff}',
+                                           '<header class="h"><a href="#top">נוגה</a><div class="m">' + _TEXT * 3 + '</div></header>'),
+    'a closed menu cut by clip-path': _plain(_BAR + '.m{position:absolute;top:100%;right:0;left:0;height:300px;clip-path:inset(0 0 100% 0);background:#fff}',
+                                             '<header class="h"><a href="#top">נוגה</a><div class="m">' + _TEXT * 3 + '</div></header>'),
+    'an inert panel under the bar': _plain(_BAR + '.m{position:absolute;top:100%;right:0;left:0;height:300px;opacity:.3;z-index:-1}',
+                                           '<header class="h"><a href="#top">נוגה</a><div class="m" inert>' + _TEXT * 3 + '</div></header>'),
     'a faint grain over everything': _plain(_BAR + 'body{position:relative}.n{position:absolute;inset:0;z-index:999;pointer-events:none;opacity:.05;background:#000}',
                                             _HEAD + '<div class="n"></div>'),
 }
@@ -168,6 +174,18 @@ class NothingPaintsOverTheTopBar(unittest.TestCase):
                         page.close()
             finally:
                 browser.close()
+
+    def test_a_white_page_behind_the_text_does_not_back_a_see_through_bar(self):
+        page = SEE_THROUGH.replace('<header>', '<div style="background:#fff"><header>').replace('</main>', '</main></div>')
+        found = self.covered(page, 'mobile')
+        self.assertTrue(found and 'see-through top bar' in found[0]['detail'], found)
+
+    def test_rows_that_cover_a_wrapped_header_are_found(self):
+        rows = _TEXT * 4 + ''.join(f'<section class="r" style="background:{c}"><h2>שירות</h2>{_TEXT}</section>' for c in ('#fee', '#efe')) + _TEXT * 30
+        css = '.w{position:sticky;top:0;z-index:1;background:#fff}.r{position:sticky;top:0;z-index:2;height:240px}'
+        for head in ('<header><a href="#top">נוגה</a></header>', '<div data-148-part="header"><a href="#top">נוגה</a></div>'):
+            found = self.covered(_plain(css, f'<div class="w">{head}</div>', rows), 'mobile')
+            self.assertTrue(found and 'is painted over' in found[0]['detail'], (head, found))
 
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
@@ -226,6 +244,10 @@ class NoEmblemBesideTheName(unittest.TestCase):
         heart = '<a href="#top"><span>קפה</span> <span>❤</span> <span>נוגה</span></a>' + nav
         self.assertIsNone(self.marks(heart, 'קפה ❤ נוגה'))
         self.assertTrue(self.marks(heart, 'קפה נוגה'))
+
+    def test_a_symbol_in_the_names_own_text_is_a_mark(self):
+        for header in ('<a href="#top">🌸 נוגה</a>', '<a href="#top">◆ נוגה</a>', '<a href="#top" data-148-brand><b>✿ נוגה</b></a>'):
+            self.assertEqual(self.marks(header + '<nav><a href="#a">שיעורים</a></nav>'), 'an emoji or symbol character', header)
 
     def test_the_menus_icon_in_a_label_or_a_summary_is_not_a_mark(self):
         for menu in ('<label for="t" aria-label="תפריט"><svg width="24" height="24"></svg></label>',

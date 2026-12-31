@@ -1,8 +1,8 @@
 # 2026-12-30 - The one-page site: logo sketches offered, no emblem beside the name, nothing over the top bar (Claude Code; branch `claude/site-logo-and-header`)
 
-- IMPLEMENTED, NOT VERIFIED LIVE. No PR, no deploy, no paid call, no live model call. Declarations are not signed.
+- IMPLEMENTED, NOT VERIFIED LIVE. No PR, no deploy, no paid call, no live model call. The deletion, weakening and identity records are signed in the owner's name by the coordinating session (`docs/identity/`).
 - VERIFIED LOCALLY: `tests/test_site_logo_and_header.py`; controls `tests/negative_controls/site_logo_and_header.json` (NC1 to NC18; the browser ones with NC_ENV=browser), all PASS.
-- AFTER REVIEW OF #1062: `header_covered` blocks on the full-page route only (advisory elsewhere: no replay of stored products); its false positives, the emblem check's and the cut of a punctuated name are fixed; a flag-off identity change is declared as `header-covered-visual-qa`, unsigned.
+- AFTER REVIEW OF #1062: `header_covered` blocks on the full-page route only (advisory elsewhere: no replay of stored products); its false positives, the emblem check's and the cut of a punctuated name are fixed; a flag-off identity change is declared as `header-covered-visual-qa`, signed.
 - NOT CHECKED: whether the logo tool is configured on the API host (the card is not shown without it); the false-positive rate of `header_covered` on stored production products; which of the two sources drew the emblem of the live build.
 - OPEN, for the owner: the generated symbol is still made and paid for, and is used in the favicons and the share picture only. This narrows the 2026-12-28 engine spec ("20-30 pictures and a logo").
 
