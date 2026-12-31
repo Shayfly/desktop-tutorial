@@ -140,6 +140,23 @@
    "expect_failed": [
     "test_the_brief_must_hold_exactly_these_pages_and_place_pictures_on_their_own_sections"
    ]
+  },
+  {
+   "id": "MP9",
+   "what": "the logo link that leads home is marked as the current menu item",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "    if _NAV.search(part):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheSharedPartsAndTheChecks"
+   ],
+   "expect_failed": [
+    "test_every_page_gets_the_home_pages_header_footer_and_style_and_its_form_script"
+   ]
   }
  ]
 }

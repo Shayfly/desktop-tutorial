@@ -132,7 +132,7 @@ WA = 'https://wa.me/972505551234'
 CANON = {**FP.canon_of(BASE, wa=WA, year='2026', domain=None),
          'pages': [['home', 'index.html', 'בית'], ['contact', 'contact.html', 'צור קשר']]}
 STYLE = '<style data-148-shared>a{color:#111111}</style>'
-HEADER = ('<header data-148-part="header"><nav><a href="index.html">בית</a><a href="contact.html">צור קשר</a></nav></header>')
+HEADER = ('<header data-148-part="header"><a href="index.html">שם</a><nav><a href="index.html">בית</a><a href="contact.html">צור קשר</a></nav></header>')
 FOOTER = '<footer data-148-part="footer"><p>העסק</p></footer>'
 TEXT = 'מילים אמיתיות של העסק שמסבירות ללקוח מה עושים כאן ואיך פונים. ' * 4
 
@@ -203,6 +203,7 @@ class TheSharedPartsAndTheChecks(unittest.TestCase):
         self.assertIn('<a href="contact.html" aria-current="page">', contact)
         self.assertNotIn('<a href="index.html" aria-current="page">', contact)
         self.assertIn('<a href="index.html" aria-current="page">', self.repo['public/index.html'])
+        self.assertIn('<a href="index.html">שם</a>', self.repo['public/index.html'])       # the logo is not a menu item
         self.assertIn(FP.form_code(WA), contact)
         self.assertEqual(self.findings(), [])
 

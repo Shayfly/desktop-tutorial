@@ -179,6 +179,7 @@ _FOOTER = re.compile(r'<footer\b[^>]*\bdata-148-part="footer"[^>]*>.*?</footer>'
 _STYLE = re.compile(r'<style\b[^>]*\bdata-148-shared\b[^>]*>.*?</style>', re.I | re.S)
 _SCRIPT = re.compile(r'<script\b[^>]*\bdata-148-shared\b[^>]*>.*?</script>', re.I | re.S)
 _BODY = re.compile(r'<body\b[^>]*>', re.I)
+_NAV = re.compile(r'<nav\b.*?</nav>', re.I | re.S)
 _A = re.compile(r'<a\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', re.I)
 _CURRENT = re.compile(r'\s+aria-current\s*=\s*(?:"[^"]*"|\'[^\']*\')', re.I)
 
@@ -191,8 +192,10 @@ def _part(pattern, html: str) -> str:
 def marked(part: str, file: str) -> str:
     """The shared header or footer of one page: that page's own link says aria-current, no other."""
     def mark(found):
-        tag = _CURRENT.sub('', found.group(0))
-        return tag[:-1] + ' aria-current="page">' if f'href="{file}"' in tag else tag
+        return found.group(0)[:-1] + ' aria-current="page">' if f'href="{file}"' in found.group(0) else found.group(0)
+    part = _A.sub(lambda m: _CURRENT.sub('', m.group(0)), part)
+    if _NAV.search(part):               # in the menu only: a logo that leads home is not the menu's current item
+        return _NAV.sub(lambda nav: _A.sub(mark, nav.group(0)), part)
     return _A.sub(mark, part)
 
 
