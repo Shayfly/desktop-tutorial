@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/reviewers.py",
+ "deleted_sha256": "2bdc3822e5311c62bbdb7d4d29183f9f85e1b96160103df032b1185784810e95",
+ "reason": "design critic: screen-by-screen capture and measured must_fix (owner task 2026-12-30)",
+ "pr": "design-critic-scroll",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the design critic scrolls before capture, sees the site screen by screen and confirms a must_fix in the browser (owner task 2026-12-30)."
+}

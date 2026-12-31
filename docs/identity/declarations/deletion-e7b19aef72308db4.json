@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "e97b5528af9905535e081a18dae8c42b8c6ab85037ca6c4f2c25aa40acc3ee36",
+ "reason": "design critic: T4 evidence follows visual_qa.py",
+ "pr": "design-critic-scroll",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the design critic now judges the whole scrolled page; the T4 evidence records the new visual_qa.py digest after the probe was rerun."
+}

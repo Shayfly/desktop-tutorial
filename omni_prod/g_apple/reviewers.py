@@ -54,13 +54,14 @@ SYSTEM = {name: text + ' ' + FIRST_SCREEN for name, text in SYSTEM.items()}
 REVIEWERS = tuple(SYSTEM)
 # The owner, 2026-12-01 (OMNI_REVIEW_FULL_PAGE=on, visual_qa.full_page_shots): the reviewers get every page of the site,
 # whole. A reviewer judges what it is shown, so it is told exactly what that is -- and what it was not shown.
-FULL_SITE = ('The pictures are the WHOLE site, not first screens: one picture per page and viewport, listed in order in '
-             '"screenshots" (page, viewport). Each picture is a whole page from top to bottom, cut into columns that sit '
-             'side by side: the LEFTMOST column is the top of the page and each column continues the one to its left. '
-             'Judge every page, top to bottom, and the pages as one site (the same header, menu and footer; a page that '
-             'looks unfinished, empty or unlike the others). Name the page in "selector" (e.g. "menu.html .card"). A '
-             'page marked "cut" continues below its picture; pages listed in "not_shown" were not given to you: never '
-             'report content as missing because of either.')
+FULL_SITE = ('The pictures are the WHOLE site, not first screens, listed in order in "screenshots" (page, viewport: desktop, '
+             'tablet or mobile). Each picture holds consecutive SCREENS of one page as a visitor sees them after scrolling '
+             'there and waiting for images, fonts and video, at a readable size: read them left to right, then top to '
+             'bottom. A sticky header or floating button repeats on each screen, and a screen may repeat part of the one '
+             'before it at the end of a page. Judge every page, top to bottom, and the pages as one site (the same header, '
+             'menu and footer; a page that looks unfinished, empty or unlike the others). Name the page in "selector" '
+             '(e.g. "menu.html .card"). A page marked "cut" is longer than its pictures (screens between them were left '
+             'out); pages listed in "not_shown" were not given to you: never report content as missing because of either.')
 MAX_REVIEW_IMAGES = 10                       # pictures in one review call; the pages past it are named in `not_shown`
 
 
@@ -73,13 +74,14 @@ def full_pictures(full) -> tuple[tuple, list[dict], list[str]]:
         by_page.setdefault(s['page'], []).append(s)
     images, labels, left = [], [], []
     for page, sheets in by_page.items():
-        sheets = sorted(sheets, key=lambda s: ('desktop', 'mobile').index(s['viewport']))
+        sheets = sorted(sheets, key=lambda s: (('desktop', 'tablet', 'mobile').index(s['viewport']), s.get('part', 0)))
         if len(images) + len(sheets) > MAX_REVIEW_IMAGES:
             left.append(page)
             continue
         for s in sheets:
             images.append(s['image'])
-            labels.append({'page': page, 'viewport': s['viewport'], **({'cut': True} if s.get('cut') else {})})
+            labels.append({'page': page, 'viewport': s['viewport'], **({'cut': True} if s.get('cut') else {}),
+                           **({'part': s['part'] + 1, 'parts': s['parts']} if s.get('parts', 1) > 1 else {})})
     return tuple(images), labels, left
 
 
