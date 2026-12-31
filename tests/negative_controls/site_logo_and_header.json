@@ -71,7 +71,8 @@
     "test_rows_that_cover_a_wrapped_header_are_found",
     "test_a_bar_whose_line_runs_off_the_screen_is_still_checked",
     "test_a_fixed_bar_inside_a_collapsed_wrapper_is_still_checked",
-    "test_a_header_that_a_script_pins_only_on_scroll_is_still_checked"
+    "test_a_header_that_a_script_pins_only_on_scroll_is_still_checked",
+    "test_a_header_pinned_after_a_debounce_or_only_mid_way_is_still_checked"
    ],
    "envs": [
     "browser"
@@ -406,7 +407,8 @@
    "expect_failed": [
     "test_a_symbol_in_the_names_own_text_is_a_mark",
     "test_a_symbol_in_the_second_part_of_a_split_name_is_a_mark",
-    "test_an_emoji_in_a_name_written_differently_is_a_mark"
+    "test_an_emoji_in_a_name_written_differently_is_a_mark",
+    "test_a_phone_or_rating_is_never_taken_for_the_brand"
    ],
    "envs": [
     "browser"
@@ -551,7 +553,8 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_a_strip_with_an_icon_beside_the_name_is_not_a_mark"
+    "test_a_strip_with_an_icon_beside_the_name_is_not_a_mark",
+    "test_a_phone_or_rating_is_never_taken_for_the_brand"
    ],
    "envs": [
     "browser"
@@ -571,7 +574,8 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_a_strip_with_an_icon_beside_the_name_is_not_a_mark"
+    "test_a_strip_with_an_icon_beside_the_name_is_not_a_mark",
+    "test_a_phone_or_rating_is_never_taken_for_the_brand"
    ],
    "envs": [
     "browser"
@@ -611,7 +615,8 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_an_emoji_in_a_name_written_differently_is_a_mark"
+    "test_an_emoji_in_a_name_written_differently_is_a_mark",
+    "test_a_phone_or_rating_is_never_taken_for_the_brand"
    ],
    "envs": [
     "browser"
@@ -631,7 +636,8 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_a_header_that_a_script_pins_only_on_scroll_is_still_checked"
+    "test_a_header_that_a_script_pins_only_on_scroll_is_still_checked",
+    "test_a_header_pinned_after_a_debounce_or_only_mid_way_is_still_checked"
    ],
    "envs": [
     "browser"
