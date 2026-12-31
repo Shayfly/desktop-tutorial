@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "8cb75022958771ea26d256a4de56c57d120a20864c9dca66dadb7b1c86b12a93",
+ "reason": "game-free-tests-b: the step limit goes from 22 to 24 minutes and its comment says why; no test or step is removed",
+ "pr": "ci-game-time-limit",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: main runs hit the 22 minute limit and block merges; the owner approved raising it on 2026-12-31"
+}

@@ -996,7 +996,8 @@ class TheReturnPathInTheBuild(unittest.TestCase):
         self.assertTrue([r for r in sandbox.runs if r.startswith('visual-full-')])
         ev = evidence(h)
         self.assertEqual((ev['status'], ev['calls']), ('passed', 1))
-        self.assertEqual([s['picture'] for s in ev['screenshots']], ['index.html desktop', 'index.html mobile'])
+        self.assertEqual([s['picture'] for s in ev['screenshots']],          # 2026-12-30: a tablet too
+                         ['index.html desktop', 'index.html tablet', 'index.html mobile'])
         self.assertTrue(all(s['whole_page'] for s in ev['screenshots']))
         (call,) = calls('reviewer')
         self.assertEqual(call['images'], [s['sha256'] for s in ev['screenshots']])
