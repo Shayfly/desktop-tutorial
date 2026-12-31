@@ -1,6 +1,7 @@
 """From an MP4 to what the game plays (omni_prod/game_motion.py). Every MP4 here is made by ffmpeg from PIL frames: no provider, no Google call, no money. NOT tested here: what Google's
 video really looks like (the numbers are estimates until a real clip). Mutations: tests/negative_controls/game_motion.json."""
 import io
+import math
 import os
 import subprocess
 import sys
@@ -47,7 +48,7 @@ def walking(n=24, drift=0):
 
 def test_a_walk_video_becomes_frames_of_one_size_with_the_feet_on_one_line():
     m = GM.make_motion(mp4_of(walking()), role='pilot', motion='walk')
-    assert GM.MOTION_MIN_FRAMES <= m.frames <= GM.MOTION_CYCLE_FRAMES and m.fh <= GM.FRAME_MAX_SIDE and m.fw > 0
+    assert GM.MOTION_MIN_FRAMES <= m.frames <= GM.GAIT_CYCLE_FRAMES and m.fh <= GM.FRAME_MAX_SIDE and m.fw > 0
     strip = Image.open(io.BytesIO(m.strip))
     assert strip.format == 'WEBP' and strip.size == (m.fw * m.frames, m.fh) and strip.mode == 'RGBA' and len(m.strip) <= GM.STRIP_MAX_BYTES
     feet = []
@@ -455,8 +456,8 @@ def test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_spe
     with pytest.raises(GM.VideoError, match='does not meet the first'):
         GM.make_motion(mp4_of(walking(n=24, drift=3)), role='pilot', motion='walk')
     m = GM.make_motion(mp4_of(frames, fps=12), role='pilot', motion='walk')
-    assert m.report['cycle'] is not None and 8 <= m.frames <= 12
-    assert m.fps == GM.CYCLE_PLAY_FPS == 12 and m.report['cycle']['frames'] % 8 == 0          # a cycle (8 frames, or a multiple) is played at the pace of the game, 12 a second
+    assert m.report['cycle'] is not None and m.frames == min(GM.GAIT_CYCLE_FRAMES, m.report['cycle']['frames']) == 16          # the owner, 2026-12-31: up to 24 frames of a walk's cycle (12 before); this cycle has 16
+    assert m.fps == 16 and m.frames / m.fps == GM.MOTION_CYCLE_FRAMES / GM.CYCLE_PLAY_FPS and m.report['cycle']['frames'] % 8 == 0          # played faster, so the cycle lasts as long as its 12 frames at 12 a second did
     c = GM.find_cycle([Image_png(f) for f in frames[:24]], 2.0)
     assert c is not None and c[0] == 0 and c[1] % 8 == 0 and GM.find_cycle([Image_png(frame())] * 24, 2.0) is None          # a still picture has no cycle
 
@@ -799,3 +800,29 @@ def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceili
     assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
     with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
         GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))
+
+
+def _slow_steps(period=24, cycles=2):
+    """Legs that open and close once every `period` frames: a cycle of 24 frames at 24 a second, enough for 24 different frames."""
+    out = []
+    for i in range(period * cycles):
+        s = round(6 * math.sin(2 * math.pi * i / period))
+        out.append(frame(box=(100, 60, 156, 200), extra=lambda d, s=s: d.rectangle((90 + s * 3, 160, 166 - s * 3, 200), fill=(40, 40, 160))))
+    return out + [out[0]]
+
+
+@pytest.mark.parametrize('motion, fps', [('walk', 24), ('run', 36)])
+def test_a_walk_and_a_run_take_24_frames_of_their_cycle_and_play_them_in_the_seconds_12_took(motion, fps):
+    """The owner, 2026-12-31: 24 frames in the cycle of a walk and of a run, played twice as fast, so the cycle's length does not change."""
+    clip = mp4_of(_slow_steps(), fps=24)
+    m, twelve = GM.make_motion(clip, role='pilot', motion=motion), GM.make_motion(clip, role='pilot', motion=motion, frames=12)
+    assert m.report['cycle'] is not None and (m.frames, m.fps) == (24, fps) and twelve.frames == 12
+    assert m.frames / m.fps == twelve.frames / twelve.fps
+    strip = Image.open(io.BytesIO(m.strip))
+    assert strip.size == (m.fw * 24, m.fh) and len(m.strip) <= GM.STRIP_MAX_BYTES
+
+
+def test_an_idle_keeps_12_frames_of_its_cycle():
+    """Only a walk and a run take 24: an idle's cycle stays at 12 frames, 12 a second."""
+    m = GM.make_motion(mp4_of(_slow_steps(), fps=24), role='pilot', motion='idle')
+    assert m.report['cycle'] is not None and (m.frames, m.fps) == (GM.MOTION_CYCLE_FRAMES, GM.CYCLE_PLAY_FPS) == (12, 12)
