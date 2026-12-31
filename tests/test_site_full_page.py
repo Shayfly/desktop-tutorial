@@ -845,6 +845,11 @@ class TheGoodPageInABrowser(unittest.TestCase):
 
         test_site_engine_sample_inspector_after_page_script()
 
+    def test_visual_edit_review_regressions_from_live_browser_picks(self):
+        from tools.ui_visual_edit.e1_browser_check import test_browser_review_regressions_with_live_selections
+
+        test_browser_review_regressions_with_live_selections()
+
 
 # ---- the site engine's page (docs/design/site-engine.md, package P3) ------------------------------------------------
 SAMPLES = ROOT / 'docs' / 'design' / 'samples'

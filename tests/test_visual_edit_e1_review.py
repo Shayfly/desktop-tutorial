@@ -108,3 +108,59 @@ def test_existing_static_page_is_scoped_with_no_known_manifest_route(manifest):
     result = V.locate(source, price_selection(page='/menu.html'))
     candidate = V.choose(result, None)
     assert candidate['file'] == 'public/menu.html' and candidate['component_id'].startswith('ve1:')
+
+
+BUTTON_TEMPLATE = '''const rows = ['first', 'second'];
+document.getElementById('app').innerHTML = rows.map(row =>
+    `<div><button class="save">Save</button></div>`).join('');
+'''
+APP_SHELL = '<div id="app"></div>'
+CLASS_PEERS = ('<div class="dot on" data-148-item="dot"></div>\n'
+               '<div class="dot" data-148-item="dot"></div>')
+MIXED_LOCATIONS = '<button>Save</button><button>Save</button>\n<button>Save</button>'
+JSX_PEERS = ('const Copies = () => [1, 2].map(() => <button>Save</button>);\n'
+             'const Single = () => <button>Save</button>;')
+
+
+def browser_review_cases():
+    duplicates = {'fallback_ambiguous': True, 'fallback_matches': 2}
+    return {
+        'js': ({'public/index.html': APP_SHELL, 'src/app.js': BUTTON_TEMPLATE}, 'button', 1,
+               pick('button', 'Save', classes=['save'], **duplicates)),
+        'jsx': ({'src/App.jsx': JSX_PEERS}, 'button', 2,
+                pick('button', 'Save', **{**duplicates, 'fallback_matches': 3})),
+        'class': (repo(CLASS_PEERS), '.dot', 1, pick('div', classes=['dot', 'on'], marker_peers=2,
+                   marker_path=[{'tag': 'section', 'attrs': {'data-148-part': 'menu'}},
+                                {'tag': 'div', 'attrs': {'data-148-item': 'dot'}}])),
+        'id': ({'public/index.html': APP_SHELL, 'src/App.jsx': 'const App = () => <button id="save">Save</button>;'},
+               '#save', 0, pick('button', 'Save', id='save', marker_peers=1,
+                                 marker_path=[{'tag': 'div', 'attrs': {'id': 'app'}},
+                                              {'tag': 'button', 'attrs': {'id': 'save'}}])),
+        'mixed': (repo(MIXED_LOCATIONS), 'button', 1,
+                  pick('button', 'Save', **{**duplicates, 'fallback_matches': 3})),
+    }
+
+
+def assert_browser_review_case(case, located):
+    if case == 'js':
+        candidate = V.choose(located, None)
+        assert (candidate['file'], candidate['line']) == ('src/app.js', 3)
+    elif case == 'id':
+        candidate = V.choose(located, None)
+        assert (candidate['file'], candidate['line']) == ('src/App.jsx', 1)
+    elif case in ('class', 'jsx'):
+        assert located['status'] == 'AMBIGUOUS'
+        assert [c['line'] for c in located['candidates']] == [1, 2]
+        with pytest.raises(V.SelectionInvalid):
+            V.choose(located, None)
+    else:
+        assert located['status'] == 'AMBIGUOUS' and located['total'] == 3
+        assert located['candidates'] == []
+        with pytest.raises(V.SelectionInvalid):
+            V.choose(located, {'file': 'public/index.html', 'line': 2})
+
+
+@pytest.mark.parametrize('case', ['js', 'jsx', 'class', 'id', 'mixed'])
+def test_browser_review_regressions(case):
+    repository, _, _, selection = browser_review_cases()[case]
+    assert_browser_review_case(case, V.locate(repository, selection))

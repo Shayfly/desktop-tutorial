@@ -62,8 +62,8 @@
       "mutations": [
         {
           "file": "omni_prod/visual_edit.py",
-          "old": "    return [c for c in candidates if counts[(c['file'], c['line'])] == 1][:MAX_CANDIDATES]\n",
-          "new": "    return candidates if len(candidates) <= 1 else []\n"
+          "old": "    return candidates[:MAX_CANDIDATES]\n",
+          "new": "    return candidates[:MAX_CANDIDATES] if len(candidates) <= 1 else []\n"
         }
       ],
       "targets": [
@@ -88,6 +88,91 @@
       ],
       "expect_failed": [
         "test_existing_static_page_is_scoped_with_no_known_manifest_route[None]"
+      ]
+    },
+    {
+      "id": "VE1-Q1",
+      "what": "a repeated live JavaScript template loses its source target",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        if template_source and type(observed) is int and observed > 1:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_browser_review_regressions[js]"
+      ],
+      "expect_failed": [
+        "test_browser_review_regressions[js]"
+      ]
+    },
+    {
+      "id": "VE1-Q2",
+      "what": "a class moved by script selects the wrong source peer",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        if not has_content_anchor and classes and len(matches) > 1:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_browser_review_regressions[class]"
+      ],
+      "expect_failed": [
+        "test_browser_review_regressions[class]"
+      ]
+    },
+    {
+      "id": "VE1-Q3",
+      "what": "a static shell swallows an id anchored in the app source",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "                if marked['status'] != 'NOT_FOUND' or not shell_id:\n",
+          "new": "                if True:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_browser_review_regressions[id]"
+      ],
+      "expect_failed": [
+        "test_browser_review_regressions[id]"
+      ]
+    },
+    {
+      "id": "VE1-Q4",
+      "what": "a partial picker silently omits same-line candidates",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "    if len(counts) != len(candidates):\n",
+          "new": "    if False:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_browser_review_regressions[mixed]"
+      ],
+      "expect_failed": [
+        "test_browser_review_regressions[mixed]"
+      ]
+    },
+    {
+      "id": "VE1-Q5",
+      "what": "live JSX repetition hides multiple distinct source lines",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        if template_source and type(observed) is int and observed > 1:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_browser_review_regressions[jsx]"
+      ],
+      "expect_failed": [
+        "test_browser_review_regressions[jsx]"
       ]
     }
   ]

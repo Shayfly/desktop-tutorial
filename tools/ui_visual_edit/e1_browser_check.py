@@ -248,3 +248,58 @@ def test_site_engine_sample_inspector_after_page_script():
             exercise_site_engine_sample(browser, 390, 844, touch=True)
         finally:
             browser.close()
+
+
+def test_browser_review_regressions_with_live_selections():
+    from tests.test_visual_edit_e1_review import (
+        APP_SHELL, BUTTON_TEMPLATE, assert_browser_review_case, browser_review_cases,
+    )
+
+    rendered = {
+        'js': APP_SHELL + '<script>' + BUTTON_TEMPLATE + '</script>',
+        'jsx': '<button>Save</button>' * 3,
+        'id': APP_SHELL.replace('</div>', '<button id="save">Save</button></div>'),
+    }
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get('OMNI_CHROMIUM') or None,
+                                    headless=True, args=['--no-sandbox'])
+        try:
+            for case, (repository, selector, nth, _) in browser_review_cases().items():
+                source = rendered.get(case, repository.get('public/index.html', ''))
+                if case == 'class':
+                    source = source.replace('</body>', '''<script>
+                      const dots = document.querySelectorAll('.dot');
+                      dots[0].classList.remove('on');
+                      dots[1].classList.add('on');
+                    </script></body>''')
+                page = browser.new_page()
+                try:
+                    def serve(route):
+                        url = route.request.url
+                        if url == WORKSPACE + '/':
+                            route.fulfill(content_type='text/html; charset=utf-8', body=PARENT)
+                        elif url == PREVIEW + '/':
+                            route.fulfill(content_type='text/html; charset=utf-8', body=PI.inject(source.encode()))
+                        elif url == PREVIEW + PI.INSPECTOR_PATH:
+                            route.fulfill(content_type='application/javascript', body=PI.inspector_script([WORKSPACE]))
+                        else:
+                            route.abort()
+
+                    page.route('**/*', serve)
+                    page.goto(WORKSPACE + '/')
+                    frame = page.frame(url=PREVIEW + '/')
+                    assert frame is not None
+                    frame.wait_for_function('window.__148aiInspector')
+                    page.evaluate("document.querySelector('#preview').contentWindow.postMessage({type:'148ai:inspect',enabled:true},'http://127.0.0.1:18342')")
+                    page.wait_for_function("messages.some(m => m.type === '148ai:inspecting' && m.enabled)")
+                    element = frame.locator(selector).nth(nth)
+                    if case == 'class':
+                        assert 'on' in element.get_attribute('class').split()
+                    element.dispatch_event('click')
+                    page.wait_for_function("messages.some(m => m.type === '148ai:selection')")
+                    selection = page.evaluate("messages.find(m => m.type === '148ai:selection').selection")
+                    assert_browser_review_case(case, V.locate(repository, selection))
+                finally:
+                    page.close()
+        finally:
+            browser.close()

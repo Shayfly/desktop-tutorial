@@ -289,6 +289,10 @@ class _VisualSource(HTMLParser):
             elif not sel.get('text_transform') and text.isupper() and any(source.upper() == text for source in compared):
                 case_matches.append(node)
         matches = matches or case_matches
+        if not has_content_anchor and classes and len(matches) > 1:
+            # The script can move a class between peers. A class alone
+            # cannot tell which source peer received it at runtime.
+            return matches
         # Classes may be added by the page's own script. They can distinguish
         # otherwise equal source matches or anchor a selection with no text.
         with_classes = [n for n in matches if classes <= set(
@@ -342,13 +346,15 @@ def _source_candidate(file, lines, node):
 
 
 def _separate_locations(candidates):
-    # The picker identifies candidates by file and line. Omit any line shared
-    # by two indistinguishable candidates; a distinct line is safe to offer.
+    # A partial list could omit the actual selection. The picker cannot
+    # distinguish two candidates with the same file and line.
     counts = {}
     for candidate in candidates:
         key = (candidate['file'], candidate['line'])
         counts[key] = counts.get(key, 0) + 1
-    return [c for c in candidates if counts[(c['file'], c['line'])] == 1][:MAX_CANDIDATES]
+    if len(counts) != len(candidates):
+        return []
+    return candidates[:MAX_CANDIDATES]
 
 
 def _live_exceeds_source(selection, name, count):
@@ -376,6 +382,8 @@ def _marker_result(repository, files, sel, wanted, selection, *, site_route):
     if parser is None:
         return _result(sel, 'marker_path', [])
     matches = parser.nodes
+    if not matches:
+        return _result(sel, 'marker_path', [])
     if _live_exceeds_source(selection, 'marker_peers', len(matches)):
         return _result(sel, 'marker_path', [], live_duplicate=True)
     if len(matches) > 1:
@@ -384,8 +392,6 @@ def _marker_result(repository, files, sel, wanted, selection, *, site_route):
         candidates = [_source_candidate(file, lines, node) for node in matches]
         return _result(sel, 'marker_path', candidates,
                        live_duplicate=_live_exceeds_source(selection, 'fallback_matches', len(matches)))
-    if not matches:
-        return _result(sel, 'marker_path', [])
     candidate = _source_candidate(file, lines, matches[0])
     identity = json.dumps([file, wanted], sort_keys=True, ensure_ascii=True, separators=(',', ':'))
     candidate.update(component_id='ve1:' + hashlib.sha256(identity.encode('utf-8')).hexdigest(),
@@ -418,6 +424,7 @@ def _unmarked_result(repository, files, sel, selection):
 # JSX permits string literal attributes written as name={"phone"}. Replacing
 # only the braces with spaces keeps source offsets and leaves expressions as-is.
 _JSX_LITERAL_ATTR = re.compile(r"""(=\s*)(\{)(\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`\n\$]*`)\s*)(\})""")
+_TEMPLATE_SOURCE_EXT = ('.js', '.mjs', '.ts', '.jsx', '.tsx')
 
 
 def _legacy_exact_candidates(repository, files, sel, hits, anchor):
@@ -429,7 +436,7 @@ def _legacy_exact_candidates(repository, files, sel, hits, anchor):
         if not relevant:
             continue
         source = repository[file]
-        if file.lower().endswith(('.jsx', '.tsx')):
+        if file.lower().endswith(_TEMPLATE_SOURCE_EXT):
             source = _JSX_LITERAL_ATTR.sub(r'\1 \3 ', source)
         elif not file.lower().endswith(('.html', '.htm')):
             return None
@@ -487,7 +494,13 @@ def locate(repository: dict, selection: dict) -> dict:
             file = _static_page(sel['page'], site_route)
             if site_route in ('full_page/1', 'section_library/1') or file in dict(files):
                 sel['marker_path'] = wanted
-                return _marker_result(repository, files, sel, wanted, selection, site_route=site_route)
+                marked = _marker_result(repository, files, sel, wanted, selection, site_route=site_route)
+                shell_id = (site_route not in ('full_page/1', 'section_library/1')
+                            and wanted[-1]['attrs'] == {'id': sel['id']} and bool(sel['id'])
+                            and all(set(step['attrs']) == {'id'} for step in wanted))
+                if marked['status'] != 'NOT_FOUND' or not shell_id:
+                    return marked
+                sel.pop('marker_path')
             if _live_exceeds_source(selection, 'marker_peers', 1):
                 return _result(sel, 'marker_path', [], live_duplicate=True)
     cols: dict = {}
@@ -518,6 +531,9 @@ def locate(repository: dict, selection: dict) -> dict:
     if selection.get('fallback_ambiguous') is True:
         exact = _legacy_exact_candidates(repository, files, sel, hits, first_name) or []
         observed = selection.get('fallback_matches')
+        template_source = bool(exact) and all(c['file'].lower().endswith(_TEMPLATE_SOURCE_EXT) for c in exact)
+        if template_source and type(observed) is int and observed > 1:
+            return _result(sel, '+'.join(used), exact)
         return _result(sel, '+'.join(used), exact,
                        live_duplicate=type(observed) is not int or observed <= 1 or observed > len(exact))
     if _same_line_collision(files, hits, first_pattern, sel['tag']):
