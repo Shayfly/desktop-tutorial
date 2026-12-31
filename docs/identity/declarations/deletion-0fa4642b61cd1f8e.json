@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "b9fb9a6b535841a8dac9539582daee34cc78367b17134f445063cae8900d05ba",
+ "reason": "the design-critic step also runs tests/test_site_free_pages_browser.py; no time cap changed",
+ "pr": "site-free-pages",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_stage.py",
+ "deleted_sha256": "60e0b370e41a692f9d966e609ab6f3f4beb25c5d2df37b30f3eade542a2c280a",
+ "reason": "two validate_site calls now also pass the pages of the site; () for every other build, so they judge as before",
+ "pr": "site-free-pages",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+}
