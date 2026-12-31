@@ -128,6 +128,24 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render
+      - name: Negative controls (browser, shard 2, design critic pages)
+        if: always() && matrix.shard == 2
+        timeout-minutes: 6
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py design_critic_scroll_pages
+      # 2026-12-30 (the design critic photographs screen by screen): the browser controls of design_critic_scroll in a step of
+      # their own on shard 4 (256 s locally), and those of design_critic_scroll_pages in one on shard 2 (87 s locally).
+      - name: Negative controls (browser, shard 4, design critic)
+        if: always() && matrix.shard == 4
+        timeout-minutes: 10
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py design_critic_scroll
       # 2026-12-13 (float_overlap, bld_85c75f5d): the 27 browser controls of the floating-element rule run after part 2 of
       # section_library, on the shard with room (its 330 s of section_library on 2 vCPU in a 12-minute step); the step is
       # 14 minutes, and the spec's cost is an estimate (27 controls of 1 to 2 browser tests), not yet a measurement.
@@ -191,6 +209,45 @@ jobs:
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]
           print(f'::notice title=hero-overlay::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+
+  # 2026-12-31 (the design critic photographs screen by screen): tests/test_design_critic_scroll.py takes real pictures in
+  # Chromium. A job of its own, as hero-overlay is: in the "Browser tests" step above it ran into the 12 minutes (run
+  # 52850834723: cut at 732 s, 485 to 600 s on main without the file). Locally 26 tests in 228 s. A skip fails here too.
+  design-critic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the design critic tests cannot run" python -m playwright install --with-deps chromium
+      - name: Design critic tests
+        timeout-minutes: 12
+        run: python -m pytest -q -rs --durations=8 --junitxml=critic.xml tests/test_design_critic_scroll.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('critic.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=design-critic::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
           for s in skipped:
               print(f'::error title=skipped::{s}')
           for f in failed:
@@ -511,9 +568,9 @@ jobs:
         run: |
           sudo bash scripts/ci_drop_broken_apt_sources.sh
           bash scripts/ci_install_chromium.sh 160 "the free-form game tests cannot run" python -m playwright install --with-deps chromium
-      # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and keeps the old step's limit of 22 minutes.
+      # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and kept the old step's limit of 22 minutes until 2026-12-31, when main runs hit it (about 20 min green, two recent runs cut at 22): 24 is what the job cap of 40 allows.
       - name: Free game tests
-        timeout-minutes: 22
+        timeout-minutes: 24
         run: python -m pytest -q -rs -s --junitxml=free-b.xml tests/test_game_free_art_browser.py tests/test_game_free_hud_browser.py tests/test_game_free_hud_above_browser.py tests/test_game_free_motion_browser.py tests/test_game_phone_play_browser.py tests/test_game_free_sprites_browser.py tests/test_game_free_controls_look_browser.py tests/test_game_free_hud_line_browser.py tests/test_game_free_poses_browser.py tests/test_game_free_rotate_zoom_browser.py tests/test_game_free_world_fit_browser.py tests/test_game_free_sheets_browser.py tests/test_game_buttons_browser.py
       - name: No test may be skipped
         if: always()

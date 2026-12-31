@@ -1,0 +1,43 @@
+{
+ "pr": "design-critic-scroll: the critic's Chromium tests run in a job of their own where a skip fails",
+ "sha256": [
+  "tests/test_design_critic_in_ci.py",
+  ".github/workflows/browser-python.yml"
+ ],
+ "controls": [
+  {
+   "id": "DCI1",
+   "what": "the design critic's job no longer runs the critic's browser test file",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "--junitxml=critic.xml tests/test_design_critic_scroll.py",
+     "new": "--junitxml=critic.xml tests/test_visual_qa.py"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_job_runs_the_file_on_every_pull_request_and_a_skip_fails_it"
+   ]
+  },
+  {
+   "id": "DCI2",
+   "what": "the step is cut at the time the shared step had left for the file",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "      - name: Design critic tests\n        timeout-minutes: 12",
+     "new": "      - name: Design critic tests\n        timeout-minutes: 4"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_in_ci.py"
+   ],
+   "expect_failed": [
+    "test_the_steps_fit_inside_the_job_and_the_file_has_room"
+   ]
+  }
+ ]
+}
