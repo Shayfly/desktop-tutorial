@@ -1634,7 +1634,7 @@
   {
    "id": "header-covered-visual-qa",
    "from_digest": "96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07",
-   "to_digest": "afd56fc7b28137236e10a79c76d588c44656160b0330240c99de091759bbd3e0",
+   "to_digest": "9fa45780f2903cd4217d3a259ece03c69d2116c34f93c286b55afb9dc63206c2",
    "added": [],
    "removed": [],
    "changed": [
@@ -1651,8 +1651,8 @@
    "reason": "The visual QA script gains the rule header_covered (content painted over a sticky or fixed top bar): the only behavioural component that moved. It blocks on the full-page route only. The other files are the logo card and the business name read whole in double quotes, no emblem beside the name, and the top-bar rule told to the page writer (pull request #1062).",
    "author": "claude",
    "reviewer": "shai",
-   "reviewed_at": "2026-12-30",
-   "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner asked to fix the logo offer and the header overlap; a new page check blocks content painted over the top bar and the business name is read whole."
+   "reviewed_at": "2026-12-31",
+   "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-31 (he answered yes to signing the identity record of #1062): the change upgrades the system. Why: three review findings on the header rule and the logo name are fixed."
   }
  ]
 }
