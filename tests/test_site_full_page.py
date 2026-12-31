@@ -20,6 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from omni_prod import autonomous_agents as AA
 from omni_prod import site_content as SC
@@ -303,6 +304,102 @@ def plus(repo, markup):
     return repo['public/index.html'].replace(BEFORE_MAIN_END, markup + BEFORE_MAIN_END)
 
 
+ALL_FIELDS = PAGE.replace('<button class="btn" type="submit">',
+                          '<label>כמה מילים על הפנייה<textarea name="message"></textarea></label><button class="btn" type="submit">')
+OTHER = 'https://wa.me/972520000000'
+
+
+def built(page=ALL_FIELDS):
+    core = ThePlatformsFiles().installed()
+    core.architect.create_spec(PROMPT)
+    return core.repository_transform({'public/index.html': page})
+
+
+def submitted(html, send='() => document.querySelector("form button").click()', sends=True):
+    """The addresses a filled form of this page asks for after `send`, in a real browser, and the address of every tab
+    then open; nothing leaves this machine."""
+    from playwright.sync_api import sync_playwright
+    asked, tabs = [], []
+
+    def answer(route):
+        url = route.request.url
+        if url == 'http://site.test/':
+            return route.fulfill(status=200, content_type='text/html; charset=utf-8', body=html)
+        if url.startswith('https://wa.me/'):
+            asked.append(url)
+            return route.fulfill(status=200, content_type='text/html', body='<p>stop</p>')
+        return route.abort()
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROMIUM, args=['--no-sandbox'])
+        context = browser.new_context()
+        context.route('**/*', answer)
+        page = context.new_page()
+        page.goto('http://site.test/')
+        page.fill('input[name=name]', 'דנה לוי')
+        page.fill('input[name=phone]', '050-1234567')
+        page.select_option('select[name=topic]', 'זכויות')
+        page.fill('textarea[name=message]', 'שעות נוספות & פיצויים')
+        # a real press of the mouse when `send` is the default one, so the event is the visitor's
+        press = page.click if send.endswith('click()') else None
+        if press:
+            press('form button')
+        else:
+            page.evaluate(send)
+        if sends:
+            for _ in range(100):
+                if asked:
+                    break
+                page.wait_for_timeout(100)
+        page.wait_for_timeout(500)
+        tabs = [tab.url.split('?')[0] for tab in context.pages]
+        browser.close()
+    return asked, tabs
+
+
+SAID = 'שם מלא: דנה לוי\nטלפון: 050-1234567\nנושא הפנייה: זכויות\nכמה מילים על הפנייה: שעות נוספות & פיצויים'
+
+
+class TheFormScript(unittest.TestCase):
+    def test_only_the_platforms_exact_script_is_exempt(self):
+        def found(code):
+            return FP.page_findings(add(f'<script>{code}</script>'), canon())
+        code = FP.form_code(WA)
+        self.assertEqual(found(code), [])
+        for near in (code.replace(WA, OTHER), code + ' ', code.replace('e.preventDefault();', '')):
+            self.assertTrue(any('a script uses' in f for f in found(near)), near)
+
+    def test_one_script_for_the_sites_own_number_and_none_without_a_form(self):
+        repo = built()
+        page = repo['public/index.html']
+        self.assertEqual(page.count(FP.form_code(WA)), 1)
+        self.assertEqual(FP.check(repo, json.loads(repo[FP.CANON_JSON])), [])
+        moved = FP._with_form_script(page, {'wa': OTHER})
+        self.assertEqual((moved.count(FP.form_code(OTHER)), moved.count(FP.form_code(WA))), (1, 0))
+        without = page[:page.index('<form')] + page[page.index('</form>') + 7:]
+        self.assertNotIn(FP.form_code(WA), FP._with_form_script(without, canon()))
+
+
+    def test_a_ci_browser_step_runs_the_controls_that_need_the_browser(self):
+        # v24-ci has no Chromium: a control that expects a browser test to fail DID NOT RUN there
+        import yaml
+        spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'site_form_script.json').read_text(encoding='utf-8'))
+        for control in spec['controls']:
+            needs = 'tests/test_site_full_page.py::TheGoodPageInABrowser' in control['targets']
+            self.assertEqual(control.get('envs'), ['browser'] if needs else None, control['id'])
+        workflow = yaml.safe_load((ROOT / '.github' / 'workflows' / 'browser-python.yml').read_text(encoding='utf-8'))
+        steps = [s for s in workflow['jobs']['full-page']['steps']
+                 if str(s.get('run', '')).strip().endswith('run_negative_controls.py site_form_script')]
+        self.assertEqual([(s.get('if'), s['env']['NC_ENV']) for s in steps], [('always()', 'browser')])
+
+    def test_the_gate_requires_the_script_on_a_page_with_a_form(self):
+        repo = built()
+        stripped = FP._with_csp(FP._FORM_TAG.sub('', repo['public/index.html']))
+        found = FP.check({**repo, 'public/index.html': stripped}, json.loads(repo[FP.CANON_JSON]))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('the platform\'s script that sends what the visitor typed', found[0])
+
+
 class TheBrowsersPolicy(unittest.TestCase):
     def test_a_stored_page_carries_the_policy_and_the_gate_requires_it(self):
         core = ThePlatformsFiles().installed()
@@ -312,7 +409,8 @@ class TheBrowsersPolicy(unittest.TestCase):
         stored = repo['public/index.html']
         import base64, hashlib
         digest = base64.b64encode(hashlib.sha256('document.title="כהן"'.encode()).digest()).decode()
-        self.assertIn(f"script-src 'self' 'sha256-{digest}'; ", stored)
+        ours = base64.b64encode(hashlib.sha256(FP.form_code(WA).encode()).digest()).decode()
+        self.assertIn(f"script-src 'self' 'sha256-{digest}' 'sha256-{ours}'; ", stored)
         self.assertIn("form-action https://wa.me https://api.whatsapp.com", stored)
         self.assertLess(stored.index('Content-Security-Policy'), stored.index('<script'))
         canon_now = json.loads(repo[FP.CANON_JSON])
@@ -735,6 +833,50 @@ class TheGoodPageInABrowser(unittest.TestCase):
     """The fixture is a page the gate passes, in a real browser too, and a clicked text of it is found in one place of the
     source (visual editing)."""
 
+    def assertSent(self, html, tabs=(WA,)):
+        asked, open_tabs = submitted(html)
+        self.assertEqual(len(asked), 1, asked)
+        self.assertEqual(asked[0].split('?')[0], WA)
+        self.assertEqual(parse_qs(urlsplit(asked[0]).query), {'text': [SAID]})
+        self.assertEqual(open_tabs, list(tabs))
+
+    def test_every_field_the_visitor_typed_is_in_the_message(self):
+        self.assertSent(built()['public/index.html'])
+
+    def test_a_click_reaches_the_sites_number_when_the_page_changes_or_removes_data_wa(self):
+        for change in (f'f.dataset.wa="{OTHER}"', 'f.removeAttribute("data-wa")'):
+            page = ALL_FIELDS.replace('</body>', f'<script>var f=document.querySelector("form");{change}</script></body>')
+            self.assertSent(built(page)['public/index.html'])
+
+    def test_a_send_the_pages_own_validation_refused_stays_refused(self):
+        for target in ('document.querySelector("form")', 'document', 'window'):
+            page = ALL_FIELDS.replace('</body>', f'<script>{target}.addEventListener("submit",'
+                                                 'function(e){e.preventDefault()})</script></body>')
+            self.assertEqual(submitted(built(page)['public/index.html'], sends=False), ([], ['http://site.test/']), target)
+
+    def test_an_event_a_script_made_up_sends_nothing(self):
+        made_up = ('() => document.querySelector("form").dispatchEvent('
+                   'new SubmitEvent("submit", {bubbles: true, cancelable: true}))')
+        self.assertEqual(submitted(built()['public/index.html'], made_up, sends=False), ([], ['http://site.test/']))
+
+    def test_a_form_that_opens_a_new_tab_still_does(self):
+        for page in (ALL_FIELDS.replace('<form ', '<form target="_blank" '),
+                     ALL_FIELDS.replace('type="submit"', 'type="submit" formtarget="_blank"')):
+            self.assertSent(built(page)['public/index.html'], tabs=('http://site.test/', WA))
+
+    def test_a_comment_after_the_page_does_not_swallow_the_script(self):
+        self.assertSent(built(ALL_FIELDS + '<!-- </body> -->')['public/index.html'])
+
+    def test_a_changed_page_that_lost_the_script_gets_it_back(self):
+        repo = built()
+        changed = FP._FORM_TAG.sub('', repo['public/index.html'])
+        self.assertNotEqual(changed, repo['public/index.html'])
+        passes = SimpleNamespace(execute=lambda **k: None)
+        guarded = FP.guard_modification(passes, repository=repo, followup='שנו את הכותרת', account_id=OWNER)
+        written = FP.platform_files_of(guarded)({**repo, 'public/index.html': changed}, None)
+        self.assertEqual(FP.check(written, json.loads(written[FP.CANON_JSON])), [])
+        self.assertSent(written['public/index.html'])
+
     def test_every_visual_rule_of_the_route_is_clean_on_both_viewports(self):
         from omni_prod.visual_qa import SCRIPT, parse
         from tests.test_site_content_engine import use_a_free_port
@@ -825,7 +967,7 @@ class TheGoodPageInABrowser(unittest.TestCase):
                 page = browser.new_context(ignore_https_errors=True).new_page()
                 page.goto(f'http://127.0.0.1:{plain.server_address[1]}/')
                 page.evaluate('() => { const f = document.querySelector("form"); f.noValidate = true; '
-                              'f.querySelector("button").click() }')
+                              'f.submit() }')       # the native GET: form-action holds for it; a click is the script's
                 page.wait_for_url('https://api.whatsapp.com/**', timeout=15000)
                 self.assertEqual([h for h in seen if h != '127.0.0.1'][:2], ['wa.me', 'api.whatsapp.com'])
             finally:

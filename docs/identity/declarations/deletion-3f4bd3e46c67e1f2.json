@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_full_page.py",
+ "deleted_sha256": "66d795cb687dad350b19e4f2ffdd28f383ab42a8fece76f44f36473199f1493f",
+ "reason": "CSP assertion now expects the platform form script's hash too; the wa.me redirect test sends by f.submit(), the path form-action governs",
+ "pr": "free-page-whatsapp-form",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a visitor's contact details were lost, the WhatsApp message opened empty; the form now carries them."
+}

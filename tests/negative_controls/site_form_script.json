@@ -1,0 +1,207 @@
+{
+ "pr": "free-page-whatsapp-form",
+ "sha256": [
+  "tests/test_site_full_page.py"
+ ],
+ "controls": [
+  {
+   "id": "FW1",
+   "what": "the script is not injected, on a build or on a change: the form is a bare GET to wa.me and what the visitor typed is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    html = _with_form_script(html, canon)          # and",
+     "new": "    html = html                                    # and"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_every_field_the_visitor_typed_is_in_the_message",
+    "test_a_click_reaches_the_sites_number_when_the_page_changes_or_removes_data_wa",
+    "test_a_form_that_opens_a_new_tab_still_does",
+    "test_a_comment_after_the_page_does_not_swallow_the_script",
+    "test_a_changed_page_that_lost_the_script_gets_it_back"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW2",
+   "what": "a near copy of the script written by the model passes the exemption",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "page.scripts if code != ours]",
+     "new": "page.scripts if not code.startswith('window.addEventListener(\"submit\"')]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFormScript"
+   ],
+   "expect_failed": [
+    "test_only_the_platforms_exact_script_is_exempt"
+   ]
+  },
+  {
+   "id": "FW3",
+   "what": "one field is dropped from the message",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if(v)t.push(",
+     "new": "if(v&&k!==\"topic\")t.push("
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_every_field_the_visitor_typed_is_in_the_message",
+    "test_a_click_reaches_the_sites_number_when_the_page_changes_or_removes_data_wa",
+    "test_a_form_that_opens_a_new_tab_still_does",
+    "test_a_comment_after_the_page_does_not_swallow_the_script",
+    "test_a_changed_page_that_lost_the_script_gets_it_back"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW4",
+   "what": "a send the page's own validation refused is sent anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "'if(e.defaultPrevented||!e.isTrusted",
+     "new": "'if(!e.isTrusted"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_a_send_the_pages_own_validation_refused_stays_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW5",
+   "what": "an event a script made up sends the visitor to WhatsApp",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "||!e.isTrusted||",
+     "new": "||"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_an_event_a_script_made_up_sends_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW6",
+   "what": "removing data-wa turns the script off and the form keeps its own action",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "!f.matches(\"form\"))return;",
+     "new": "!f.matches(\"form[data-wa]\"))return;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_a_click_reaches_the_sites_number_when_the_page_changes_or_removes_data_wa"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW7",
+   "what": "a form that opens a new tab takes the visitor off the site",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": ".toLowerCase()===\"_blank\")",
+     "new": ".toLowerCase()===\"_never\")"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_a_form_that_opens_a_new_tab_still_does"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW8",
+   "what": "the script lands inside a comment after the page and never runs",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    return _at_the_end(html, f'<script>{form_code(canon[\"wa\"])}</script>')\n",
+     "new": "    head, found, tail = html.rpartition('</body>')\n    return head + f'<script>{form_code(canon[\"wa\"])}</script>' + found + tail if found else html\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_a_comment_after_the_page_does_not_swallow_the_script"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW9",
+   "what": "the gate passes a page with a form and no script",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "and form_code(canon['wa']) not in page.inline_scripts:",
+     "new": "and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFormScript"
+   ],
+   "expect_failed": [
+    "test_the_gate_requires_the_script_on_a_page_with_a_form"
+   ]
+  },
+  {
+   "id": "FW10",
+   "what": "no CI browser step runs the script's browser controls",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "python scripts/run_negative_controls.py site_form_script\n",
+     "new": "python scripts/run_negative_controls.py site_gate_pages\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFormScript"
+   ],
+   "expect_failed": [
+    "test_a_ci_browser_step_runs_the_controls_that_need_the_browser"
+   ]
+  }
+ ]
+}
