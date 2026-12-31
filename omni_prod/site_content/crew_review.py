@@ -97,7 +97,9 @@ SYSTEM = (
     "or the text right next to it, as it appears in the picture>\", \"brief_point\": \"<one of brief_points>\", \"problem\": "
     "\"<what a visitor sees wrong, one sentence>\", \"change\": \"<the concrete change to its look>\"}]}.\n"
     "- `seen`: for EVERY picture, 1 to %d short texts you actually read in it (a heading, a button, a menu item), copied "
-    "exactly as they appear. A text that is not on the product is refused.\n"
+    "exactly as they appear (1 or 2 are enough when there are more than four pictures: the answer is short). A "
+    "text that is not on the product is refused; a picture of a page that shows only photographs gets an empty list, but each page "
+    "on each screen size needs texts from at least one of its pictures.\n"
     "- Every finding points at something visible: its picture, and the visible_text copied exactly from that picture. "
     "Never a finding that could be said of any page ('improve the design', 'make it more modern'). Judge it against the "
     "brief_point you name.\n"
@@ -212,7 +214,8 @@ def points_of(brief: dict) -> list[str]:
     return [p for p in (*BRIEF_POINTS, *INTENT_POINTS) if p in brief] + [SCREEN_POINT + k for k in screen_goals(brief)]
 
 
-def validate(data, *, pictures: list[str], points: list[str], source: str, sent: str) -> tuple[dict | None, list[dict]]:
+def validate(data, *, pictures: list[str], points: list[str], source: str, sent: str,
+             groups: dict | None = None) -> tuple[dict | None, list[dict]]:
     """(verdict, problems): the verdict is a NEW dict of the accepted fields only; [] problems means valid.
 
     The wrong-answer guard: every `seen` text and every finding's visible_text must be text of the built product
@@ -246,9 +249,11 @@ def validate(data, *, pictures: list[str], points: list[str], source: str, sent:
     if not isinstance(seen, dict) or set(seen) != set(pictures):
         bad('seen', 'SEEN_PICTURES', f'one list per picture, exactly {pictures}')
     else:
+        groups = groups or {}          # {picture: (page, viewport)} of the pictures of a page's screens
         for label in pictures:
             texts = seen[label]
-            if not isinstance(texts, list) or not 1 <= len(texts) <= MAX_SEEN:
+            # one picture of screens may hold only photographs; its page on that screen size must be read somewhere
+            if not isinstance(texts, list) or not (0 if label in groups else 1) <= len(texts) <= MAX_SEEN:
                 bad(f'seen.{label}', 'SEEN_COUNT', f'1 to {MAX_SEEN} texts')
                 continue
             kept = []
@@ -262,6 +267,10 @@ def validate(data, *, pictures: list[str], points: list[str], source: str, sent:
                     kept.append(q)
                     read_in_picture = read_in_picture or f' {norm(q)} ' not in sent
             clean_seen[label] = kept
+        for key in dict.fromkeys(groups.values()):
+            mine = [label for label, k in groups.items() if k == key]
+            if all(seen.get(label) == [] for label in mine):
+                bad(f'seen.{mine[0]}', 'SEEN_PAGE_UNREAD', f'at least one text read in the pictures {mine}')
         if not read_in_picture and not any(p['path'].startswith('seen') for p in problems):
             bad('seen', 'SEEN_NOT_FROM_PICTURES', 'every text you list was in the request you were sent; list texts you '
                                                   'read in the pictures')
@@ -338,7 +347,8 @@ def pictures(visual) -> tuple[tuple, list[dict]] | str:
         from ..g_apple.reviewers import full_pictures
         images, labels, left = full_pictures(full)
         if images:
-            records = [{'picture': f"{x['page']} {x['viewport']}", 'page': x['page'], 'viewport': x['viewport'],
+            records = [{'picture': f"{x['page']} {x['viewport']}" + (f" {x['part']}" if x.get('part') else ''),
+                        'page': x['page'], 'viewport': x['viewport'],
                         'whole_page': True, **({'cut': True} if x.get('cut') else {})} for x in labels]
             if left:
                 records[-1]['not_shown_after'] = list(left)
@@ -355,6 +365,11 @@ def pictures(visual) -> tuple[tuple, list[dict]] | str:
         key = (viewports.get(v) or {}).get('screenshot_key')
         records.append({'picture': v, 'viewport': v, 'size': size, 'first_screen': True, **({'key': key} if key else {})})
     return _hashed((shots['desktop'], shots['mobile']), records)
+
+
+def page_groups(records: list[dict]) -> dict:
+    """{picture: (page, viewport)} of the pictures that are a page's screens (validate)."""
+    return {r['picture']: (r['page'], r['viewport']) for r in records if r.get('whole_page')}
 
 
 def _hashed(images, records):
@@ -427,12 +442,12 @@ class ShotReviewer:
                                                 'evidence that it reads images (vision_models.VISION_MODELS)')
 
     def review(self, payload: dict, images: tuple, *, pictures_: list[str], points: list[str], source: str,
-               look: int) -> tuple[dict, list[dict]]:
+               look: int, groups: dict | None = None) -> tuple[dict, list[dict]]:
         """(the validated verdict, the correction rounds asked). Raises PR.ReviewFailed."""
         user = json.dumps(payload, ensure_ascii=False)
         sent = ' ' + norm(user) + ' '
         data = self._ask(user, images, f'reviewer_{look}')
-        verdict, problems = validate(data, pictures=pictures_, points=points, source=source, sent=sent)
+        verdict, problems = validate(data, pictures=pictures_, points=points, source=source, sent=sent, groups=groups)
         rounds = []
         for _ in range(MAX_CORRECTIONS):
             if not problems:
@@ -442,7 +457,7 @@ class ShotReviewer:
             corrected = json.dumps({**payload, 'instruction': CORRECTION, 'your_review': data, 'problems': problems[:12]},
                                    ensure_ascii=False)
             data = self._ask(corrected, images, f'reviewer_{look}_correction')
-            verdict, problems = validate(data, pictures=pictures_, points=points, source=source, sent=sent)
+            verdict, problems = validate(data, pictures=pictures_, points=points, source=source, sent=sent, groups=groups)
         if problems:
             raise PR.ReviewFailed('schema', '; '.join(f"{p['path']} {p['code']}" for p in problems[:6]), problems)
         return verdict, rounds
@@ -539,7 +554,8 @@ class ReviewStage:
                 record['screenshots'].extend({'look': look, **r} for r in records)
                 labels = [r['picture'] for r in records]
                 verdict, corrections = self.reviewer.review(payload_for(brief, records, points), images, pictures_=labels,
-                                                            points=points, source=product_text(repo), look=look)
+                                                            points=points, source=product_text(repo), look=look,
+                                                            groups=page_groups(records))
                 record['looks'].append({'look': look, 'repository_sha256': _sha(repo), 'pictures': labels,
                                         'verdict': verdict['verdict'], 'scores': verdict['scores'], 'seen': verdict['seen'],
                                         'findings': verdict['findings'], 'corrections': corrections,

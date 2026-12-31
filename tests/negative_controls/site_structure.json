@@ -837,8 +837,8 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "        while index < min(count, MAX_FULL_PAGES):",
-     "new": "        while index < count:"
+     "old": "        while index < (1 if pages is None else min(len(pages), MAX_FULL_PAGES)):     # bounded: MAX_FULL_PAGES per viewport",
+     "new": "        while index < (1 if pages is None else len(pages)):"
     }
    ],
    "targets": [
@@ -854,8 +854,8 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "                missed.append({'viewport': name, 'index': index, 'reason': why})",
-     "new": "                pass"
+     "old": "                    missed.append({'viewport': name, 'index': index, **part_key, 'reason': why})",
+     "new": "                    pass"
     }
    ],
    "targets": [
@@ -871,8 +871,8 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "                missed.append({'viewport': name, 'index': index, 'page': path,\n                               'reason': data.get('error') or 'no sheet was returned'})",
-     "new": "                pass"
+     "old": "                    missed.append({'viewport': name, 'index': index, **part_key, 'page': path,\n                                   'reason': data.get('error') or 'no sheet was returned'})",
+     "new": "                    pass"
     }
    ],
    "targets": [
