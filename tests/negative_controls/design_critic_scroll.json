@@ -1,0 +1,363 @@
+{
+ "pr": "design-critic-scroll (the owner 2026-12-30: the critic reported an empty gallery and missing photos his phone showed in place)",
+ "sha256": [
+  "tests/test_design_critic_scroll.py",
+  "omni_prod/visual_qa.py",
+  "omni_prod/design_review.py",
+  "omni_prod/autonomous_core.py",
+  "omni_prod/brief_judge.py",
+  "omni_prod/build_checkpoint.py",
+  "omni_prod/site_content/crew_review.py"
+ ],
+ "controls": [
+  {
+   "id": "DS1",
+   "what": "the screens are photographed without scrolling to them (the root cause: a gallery revealed on scroll is empty in the pictures)",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                to(page, max(0, min(n * vh, height - vh)), 600)\n",
+     "new": "                page.wait_for_timeout(600)\n"
+    },
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "            settle = ready(page, vh)\n",
+     "new": "            settle = {}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealCapture::test_the_gallery_revealed_on_scroll_and_its_lazy_photos_are_in_the_pictures"
+   ],
+   "expect_failed": [
+    "test_the_gallery_revealed_on_scroll_and_its_lazy_photos_are_in_the_pictures"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DS2",
+   "what": "motion is judged from one shot: a turning tray is reported still",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                    if page.screenshot(type=\"jpeg\", quality=82, full_page=False) != frame:\n                        moving.append(n + 1)\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealCapture::test_what_a_picture_cannot_show_is_measured"
+   ],
+   "expect_failed": [
+    "test_what_a_picture_cannot_show_is_measured"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DS3",
+   "what": "the browser confirms any claim of an empty section, loaded photos or not",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    return say(!media && !el.innerText.trim(), ",
+     "new": "    return say(true, "
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealCapture::test_the_false_findings_of_the_owners_build_are_refuted_by_measurement"
+   ],
+   "expect_failed": [
+    "test_the_false_findings_of_the_owners_build_are_refuted_by_measurement"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DS4",
+   "what": "a must_fix starts a repair with no measurement",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "                if f['severity'] == 'must_fix' and (f.get('evidence') or {}).get('state') == 'confirmed']",
+     "new": "                if f['severity'] == 'must_fix']"
+    },
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "                f['severity'], f['was'] = 'suggestion', 'must_fix'",
+     "new": "                f['evidence'].setdefault('measured', '')"
+    },
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "f\"measured: {f['evidence']['measured']} ({f.get('selector') or f.get('text')}). \"",
+     "new": "f\"\""
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheLoop::test_a_must_fix_the_browser_refutes_is_a_suggestion_and_repairs_nothing",
+    "tests/test_design_critic_scroll.py::TheLoop::test_an_opinion_with_nothing_to_measure_repairs_nothing"
+   ],
+   "expect_failed": [
+    "test_a_must_fix_the_browser_refutes_is_a_suggestion_and_repairs_nothing",
+    "test_an_opinion_with_nothing_to_measure_repairs_nothing"
+   ]
+  },
+  {
+   "id": "DS5",
+   "what": "words the customer never asked for count as a missing text",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "                if len(text.strip()) < 2 or ' '.join(text.split()).casefold() not in ' '.join(self.request_text.split()).casefold():",
+     "new": "                if len(text.strip()) < 2:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheLoop::test_words_the_customer_never_asked_for_are_not_a_missing_text"
+   ],
+   "expect_failed": [
+    "test_words_the_customer_never_asked_for_are_not_a_missing_text"
+   ]
+  },
+  {
+   "id": "DS6",
+   "what": "a polish that measures worse is shipped",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                    repo, report = self._keep_better(before_polish, candidate, new_report, spec, rounds)\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheLoop::test_a_polish_that_measures_worse_gives_way_to_the_version_before_it"
+   ],
+   "expect_failed": [
+    "test_a_polish_that_measures_worse_gives_way_to_the_version_before_it"
+   ]
+  },
+  {
+   "id": "DS7",
+   "what": "the version before the polish ships although a gate outside the visual check refuses it",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if not again.passed:\n            _restore(state)",
+     "new": "        if False:\n            _restore(state)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRevert::test_the_version_before_the_polish_ships_only_when_the_whole_chain_passes_it"
+   ],
+   "expect_failed": [
+    "test_the_version_before_the_polish_ships_only_when_the_whole_chain_passes_it"
+   ]
+  },
+  {
+   "id": "DS8",
+   "what": "a comparison measured on an earlier version reverts a later one",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": " or compare['repository'] != self._fingerprint(repo):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRevert::test_a_comparison_of_an_earlier_version_never_reverts_a_later_one"
+   ],
+   "expect_failed": [
+    "test_a_comparison_of_an_earlier_version_never_reverts_a_later_one"
+   ]
+  },
+  {
+   "id": "DS12",
+   "what": "a page named inside the selector is not read as the page of the claim",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "                page, selector = page or named.group(1), named.group(2)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheClaimedPage::test_a_page_named_in_the_selector_is_the_page_of_the_claim"
+   ],
+   "expect_failed": [
+    "test_a_page_named_in_the_selector_is_the_page_of_the_claim"
+   ]
+  },
+  {
+   "id": "DS13",
+   "what": "words are reported missing because the home page does not hold them",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "everywhere = c.get('claim') == 'missing_text' and not c.get('page') and many",
+     "new": "everywhere = False"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheClaimedPage::test_on_a_site_of_pages_nothing_is_missing_on_the_word_of_the_home_page_alone"
+   ],
+   "expect_failed": [
+    "test_on_a_site_of_pages_nothing_is_missing_on_the_word_of_the_home_page_alone"
+   ]
+  },
+  {
+   "id": "DS14",
+   "what": "a page measured only after the polish counts against it",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "now = still + sum(measured[k] for k in pairs)",
+     "new": "now = still + sum(measured.values())"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheComparison::test_only_what_both_runs_measured_is_compared"
+   ],
+   "expect_failed": [
+    "test_only_what_both_runs_measured_is_compared"
+   ]
+  },
+  {
+   "id": "DS15",
+   "what": "a resumed build forgets what the polish is compared with",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": ", 'polish_before': 'json'}),",
+     "new": "}),"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheComparison::test_what_the_polish_is_compared_with_survives_a_checkpoint"
+   ],
+   "expect_failed": [
+    "test_what_the_polish_is_compared_with_survives_a_checkpoint"
+   ]
+  },
+  {
+   "id": "DS17",
+   "what": "a measuring run that times out loses the pictures of its viewport",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if data is not None or part or extra:",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheLostMeasuringRun::test_a_first_run_that_times_out_still_photographs_the_viewport"
+   ],
+   "expect_failed": [
+    "test_a_first_run_that_times_out_still_photographs_the_viewport"
+   ]
+  },
+  {
+   "id": "DS18",
+   "what": "the site judge is told the screens are cut into columns",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "them left to right, then row by row. ",
+     "new": "them as columns. "
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheOtherReviewers::test_the_site_judge_is_told_how_the_screens_are_laid_out"
+   ],
+   "expect_failed": [
+    "test_the_site_judge_is_told_how_the_screens_are_laid_out"
+   ]
+  },
+  {
+   "id": "DS19",
+   "what": "the site judge gets every screen picture and its cap no longer pays for a second look",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "full = getattr(visual, 'last_overview_shots', None) or [\n            s for s in getattr(visual, 'last_full_shots', None) or () if s.get('viewport') != 'tablet']",
+     "new": "full = getattr(visual, 'last_full_shots', None)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheOtherReviewers::test_the_site_judge_is_given_no_more_pictures_than_its_cap_pays_for"
+   ],
+   "expect_failed": [
+    "test_the_site_judge_is_given_no_more_pictures_than_its_cap_pays_for"
+   ]
+  },
+  {
+   "id": "DS21",
+   "what": "a picture that shows only photographs is a schema failure of the code reviewer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "(0 if label in groups else 1)",
+     "new": "1"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheOtherReviewers::test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
+   ],
+   "expect_failed": [
+    "test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
+   ]
+  },
+  {
+   "id": "DS22",
+   "what": "a cancel or a deadline inside the critic's evidence is swallowed and the stage passes",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                    reraise_control(exc)          # ...but",
+     "new": "                    pass                          # ...but"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheStops::test_a_cancel_or_a_deadline_in_the_critics_evidence_ends_the_build"
+   ],
+   "expect_failed": [
+    "test_a_cancel_or_a_deadline_in_the_critics_evidence_ends_the_build"
+   ]
+  },
+  {
+   "id": "DS23",
+   "what": "words are confirmed missing although pages of the site were never opened",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "full.get('pages'), full.get('more_pages') or 0)",
+     "new": "full.get('pages'), 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheStops::test_words_are_not_missing_while_pages_of_the_site_were_never_opened"
+   ],
+   "expect_failed": [
+    "test_words_are_not_missing_while_pages_of_the_site_were_never_opened"
+   ]
+  },
+  {
+   "id": "DS24",
+   "what": "a page on one screen size is passed with no text read in any of its pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            if all(seen.get(label) == [] for label in mine):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheOtherReviewers::test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
+   ],
+   "expect_failed": [
+    "test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
+   ]
+  }
+ ]
+}

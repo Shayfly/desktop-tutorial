@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_content_engine.py",
+ "deleted_sha256": "5b4e9145fad94c82f383f1824a1166eed349b7db9e26e9825c6da7914b6d7db6",
+ "reason": "design critic: screen-by-screen capture and measured must_fix (owner task 2026-12-30)",
+ "pr": "design-critic-scroll",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the design critic scrolls before capture, sees the site screen by screen and confirms a must_fix in the browser (owner task 2026-12-30)."
+}

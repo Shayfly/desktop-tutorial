@@ -1,0 +1,109 @@
+{
+ "pr": "design-critic-scroll, part 2 (sites of pages, the claimed page, the wait, the whole-page picture): a spec of its own so that each browser step fits its time",
+ "sha256": [
+  "tests/test_design_critic_scroll.py",
+  "omni_prod/visual_qa.py"
+ ],
+ "controls": [
+  {
+   "id": "DS9",
+   "what": "only the first screen of a page is read for what stays invisible",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "return r.width && r.height && (",
+     "new": "return r.width && r.height && r.top >= 0 && r.top < innerHeight && ("
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealSiteOfPages::test_every_screen_of_every_page_is_photographed_and_read"
+   ],
+   "expect_failed": [
+    "test_every_screen_of_every_page_is_photographed_and_read"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DS10",
+   "what": "a long page of a site of pages is photographed only in part",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "fw, fh, cols, per = grid(max(per, math.ceil(total / most)), pref)",
+     "new": "fw, fh, cols, per = grid(per, pref)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealSiteOfPages::test_every_screen_of_every_page_is_photographed_and_read"
+   ],
+   "expect_failed": [
+    "test_every_screen_of_every_page_is_photographed_and_read"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DS11",
+   "what": "a claim about another page is read on the home page",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "answer = page.goto(base + PATH, ",
+     "new": "answer = page.goto(base + \"/\", "
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealSiteOfPages::test_a_claim_about_another_page_is_read_there"
+   ],
+   "expect_failed": [
+    "test_a_claim_about_another_page_is_read_there"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DS16",
+   "what": "media that timed out is waited for again on every screen",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "videos().filter(v => !v._omniLate)",
+     "new": "videos()"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealWait::test_a_video_that_never_loads_is_waited_for_once"
+   ],
+   "expect_failed": [
+    "test_a_video_that_never_loads_is_waited_for_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DS20",
+   "what": "a one-page site is not photographed whole for the site judge",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if pages is not None and len(pages) == 1:\n        # one picture",
+     "new": "if False:\n        # one picture"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheRealOnePage::test_a_one_page_site_is_also_one_whole_picture_per_viewport"
+   ],
+   "expect_failed": [
+    "test_a_one_page_site_is_also_one_whole_picture_per_viewport"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
