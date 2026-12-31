@@ -257,7 +257,8 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_legal_signs_the_names_own_characters_and_symbols_beside_words_are_type"
+    "test_legal_signs_the_names_own_characters_and_symbols_beside_words_are_type",
+    "test_the_gate_of_the_route_returns_the_page_that_draws_one"
    ],
    "envs": [
     "browser"
