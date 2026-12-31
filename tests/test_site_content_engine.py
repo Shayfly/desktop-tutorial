@@ -129,8 +129,9 @@ class ScriptedGateway:
             return self.review
         if role == 'design':
             return {'score': 60, 'summary': 'x', 'findings': [{'severity': 'must_fix', 'area': 'hierarchy',
-                                                               'viewport': 'mobile', 'problem': 'The hero feels plain',
-                                                               'fix': 'make the title larger'}]}
+                                                               'viewport': 'mobile', 'problem': 'The hero has no film',
+                                                               'fix': 'add the film', 'claim': 'hidden',
+                                                               'selector': 'video'}]}
         raise AssertionError(f'an unexpected model call: {system[:80]!r}')
 
     def roles(self):
