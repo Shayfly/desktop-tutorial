@@ -5,6 +5,32 @@
  ],
  "controls": [
   {
+   "id": "GA-T4",
+   "what": "the plan's 5\u05d1, owner's review of #1067: the wall loop leaves only its inner loop and throws a tall body to x -40000",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "ty <= y1 && !wallDone; ty++) for (var tx = x0; tx <= x1 && !wallDone; tx++) if (map.solid(tx, ty)) { if (dx > 0) b.x = tx * S - b.w; else b.x = (tx + 1) * S; b.hitWall = dx > 0 ? 1 : -1; b.vx = 0; wallDone = true; }",
+     "new": "ty <= y1; ty++) for (var tx = x0; tx <= x1; tx++) if (map.solid(tx, ty)) { if (dx > 0) b.x = tx * S - b.w; else b.x = (tx + 1) * S; b.hitWall = dx > 0 ? 1 : -1; b.vx = 0; x0 = x1 = -999; }"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::NothingPassesThroughAWall::test_a_body_two_or_three_tiles_tall_stops_at_a_wall_both_ways_and_a_map_without_size_is_an_error"],
+   "expect_failed": ["test_a_body_two_or_three_tiles_tall_stops_at_a_wall_both_ways_and_a_map_without_size_is_an_error"]
+  },
+  {
+   "id": "GA-T5",
+   "what": "the plan's 5\u05d1, owner's review of #1067: a map without w and h freezes every body in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!(map.w > 0) || !(map.h > 0) || !(map.size > 0)) throw",
+     "new": "if (false) throw"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::NothingPassesThroughAWall::test_a_body_two_or_three_tiles_tall_stops_at_a_wall_both_ways_and_a_map_without_size_is_an_error"],
+   "expect_failed": ["test_a_body_two_or_three_tiles_tall_stops_at_a_wall_both_ways_and_a_map_without_size_is_an_error"]
+  },
+  {
    "id": "GA-T2",
    "what": "the plan's 5\u05d1, review of #1067: a move made in parts forgets that it met a wall (hitWall 0), so an enemy of samples/hero.js does not turn",
    "mutations": [
