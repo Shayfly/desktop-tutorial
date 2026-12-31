@@ -64,7 +64,7 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was 95c2ba32.
 # 2026-12-30 (header-covered-visual-qa, declared in docs/identity/allowed-identity-changes.json, prepared for the owner's
 # signature): the visual QA script also finds content painted over a sticky or fixed top bar. Was 96a7ba82.
-BASELINE_DIGEST = 'afd56fc7b28137236e10a79c76d588c44656160b0330240c99de091759bbd3e0'
+BASELINE_DIGEST = '9fa45780f2903cd4217d3a259ece03c69d2116c34f93c286b55afb9dc63206c2'
 
 
 def _digest(flag: str) -> str:

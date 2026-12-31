@@ -1626,8 +1626,11 @@ EMBLEM_JS = r"""(name) => { const head = document.querySelector('[data-148-part=
   // and the characters of the declared name are type
   const letters = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let named = null;
   for (let n = letters.nextNode(); n && !named; n = letters.nextNode()) if (/\p{L}/u.test(n.textContent)) named = n;
-  const own = (n) => n === named || n.parentElement === el || (!!name && n.textContent.includes(name));
   const typed = new Set([...'\u00A9\u00AE\u2122\uFE0F\u200D', ...(name || '')]);
+  // a strip before the name (a phone, a rating) is not the name; a node holding only words of the declared name is a part of it
+  const words = (t) => [...t].filter(c => typed.has(c) || !PICTOGRAPH.test(c)).join('').replace(/\s+/g, ' ').trim();
+  const part = (t) => { const w = words(t); return !!name && /\p{L}/u.test(w) && (' ' + name + ' ').includes(' ' + w + ' '); };
+  const own = (n) => part(n.textContent) || ((!name || el.textContent.includes(name)) && (n === named || n.parentElement === el));
   const drawn = (t) => [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));
   const symbol = (t) => !/[\p{L}\p{N}]/u.test(t) && drawn(t);
   for (const e of near) {

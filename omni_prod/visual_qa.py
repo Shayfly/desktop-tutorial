@@ -209,9 +209,17 @@ HEADER_AUDIT = r"""() => {
   const textRects = (e) => [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim())
     .flatMap(n => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()]; });
   // a closed menu (max-height:0, a 0fr row, clip-path, inert) is laid out but shows nothing: the point must hit the element
-  const live = (e, r) => !e.closest('[inert]') && document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).includes(e);
+  // the point is the centre of what is on the screen and not cut off by a scroller; returns that part, or null
+  const live = (e, r) => {
+    if (e.closest('[inert]')) return null;
+    let left = Math.max(r.left, 0), right = Math.min(r.right, vw), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, vh);
+    for (let a = e; a && a !== body && a !== root; a = a.parentElement) { const s = getComputedStyle(a), b = a.getBoundingClientRect();
+      if (s.overflowX !== 'visible') { left = Math.max(left, b.left); right = Math.min(right, b.right); }
+      if (s.overflowY !== 'visible') { top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); } }
+    return right - left > 1 && bottom - top > 1 && document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(e)
+      ? {left, right, top, bottom, width: right - left, height: bottom - top} : null; };
   const content = (bar) => [bar, ...bar.querySelectorAll('*')].filter(shown)
-    .flatMap(e => (MEDIA.includes(e.tagName.toUpperCase()) ? [e.getBoundingClientRect()] : textRects(e)).filter(r => r.width > 1 && r.height > 1 && live(e, r)));
+    .flatMap(e => (MEDIA.includes(e.tagName.toUpperCase()) ? [e.getBoundingClientRect()] : textRects(e)).filter(r => r.width > 1 && r.height > 1).map(r => live(e, r)).filter(Boolean));
   const free = document.createElement('style'); free.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
   document.head.appendChild(free);                                     // every element answers elementsFromPoint
   const bars = [...body.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e);
@@ -223,15 +231,16 @@ HEADER_AUDIT = r"""() => {
     if (e.closest('svg') || MEDIA.includes(e.tagName.toUpperCase())) return true;
     return painted(getComputedStyle(e)) || textRects(e).some(r => inside(r, x, y)); };
   const up = (e, test) => { for (let a = e; a && a !== body && a !== root; a = a.parentElement) if (test(a)) return a; return null; };
-  const HEAD = 'header, nav, [data-148-part="header"]';
-  const header = (e) => e.matches(HEAD) || !!e.querySelector(HEAD) || !!e.closest('header');
+  const PAGE_HEAD = 'header:not(:is(section, article, aside, main) header)';    // a section's own <header> is not the bar
+  const HEAD = PAGE_HEAD + ', nav, [data-148-part="header"]';
+  const header = (e) => e.matches(HEAD) || !!e.querySelector(HEAD) || !!e.closest(PAGE_HEAD);
   const found = [];
   for (const bar of bars) {
     const r = bar.getBoundingClientRect(), own = content(bar);
     // the painted part of the bar: all of it when it or a wrapper has a background, else its painted boxes and its content
     const boxes = [...own];
     if (up(bar, backed)) boxes.push(r);
-    for (const e of bar.querySelectorAll('*')) if (shown(e) && backed(e) && live(e, e.getBoundingClientRect())) { const b = e.getBoundingClientRect();
+    for (const e of bar.querySelectorAll('*')) if (shown(e) && backed(e)) { const b = live(e, e.getBoundingClientRect()); if (!b) continue;
       const round = Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, b.height / 2);
       boxes.push({left: b.left + round, right: b.right - round, top: b.top, bottom: b.bottom}); }
     const points = [];

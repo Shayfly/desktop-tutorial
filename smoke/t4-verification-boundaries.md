@@ -9,7 +9,7 @@
 |---|---|---|
 | `omni_prod/verification_verdict.py` | `0dbe68cebd37f09e2103af9c0a7767e5691b931f6182890877cfc89f7efd8cc4` | — |
 | `omni_prod/browser_probe.py` | `6f023ff3533715b0ed85649a13e3ec10a7cf73ced1043f8295278e51e8a84200` | — |
-| `omni_prod/visual_qa.py` | `139b1e4638eb113d576778059449ab9293ef2cd2f77a79d2d4e1b1ffc38c57ea` | — |
+| `omni_prod/visual_qa.py` | `5f81c4f90207fc9938d8654d9017ccda6d12fb92c549dfc195dcd718155bd579` | — |
 | `omni_prod/behavior_acceptance.py` | `64e67efdaeef1c8fc86929eff2349e92482aff4cdcc13c36011cf5447ec94b80` | — |
 | `omni_prod/preview_smoke.py` | `fbbbfac030bb34172cffbae007a022175d0eee7f5fa7f09eb0c9df6acecdb24a` | — |
 | `omni_prod/verification_group.py` | `6a14a8eb49035abac27400f284073ea38e890005516ad262c854da11a2fd39b6` | — |

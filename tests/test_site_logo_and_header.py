@@ -145,6 +145,9 @@ CLEAN = {
     'rows that stack over one another': _plain('.r{position:sticky;top:0;height:240px;padding:16px;box-sizing:border-box}', '<header><a href="#top">נוגה</a></header>',
                                                _TEXT * 10 + ''.join(f'<section class="r" style="background:{c}"><h2>שירות</h2>{_TEXT}</section>'
                                                                     for c in ('#fee', '#efe', '#eef')) + _TEXT * 30),
+    'rows with their own header': _plain('.r{position:sticky;top:0;height:240px;padding:16px;box-sizing:border-box}', '<header><a href="#top">נוגה</a></header>',
+                                         _TEXT * 10 + ''.join(f'<section class="r" style="background:{c}"><header><h2>שירות</h2></header>{_TEXT}</section>'
+                                                              for c in ('#fee', '#efe', '#eef')) + _TEXT * 30),
     'a closed menu with no height': _plain(_BAR + '.m{position:absolute;top:100%;right:0;left:0;max-height:0;overflow:hidden;background:#fff}',
                                            '<header class="h"><a href="#top">נוגה</a><div class="m">' + _TEXT * 3 + '</div></header>'),
     'a closed menu cut by clip-path': _plain(_BAR + '.m{position:absolute;top:100%;right:0;left:0;height:300px;clip-path:inset(0 0 100% 0);background:#fff}',
@@ -186,6 +189,13 @@ class NothingPaintsOverTheTopBar(unittest.TestCase):
         for head in ('<header><a href="#top">נוגה</a></header>', '<div data-148-part="header"><a href="#top">נוגה</a></div>'):
             found = self.covered(_plain(css, f'<div class="w">{head}</div>', rows), 'mobile')
             self.assertTrue(found and 'is painted over' in found[0]['detail'], (head, found))
+
+    def test_a_bar_whose_line_runs_off_the_screen_is_still_checked(self):
+        words = 'פילאטיס בתל אביב ' * 60                              # its centre is far off the screen; a scroller cuts it
+        for head in (f'<header style="overflow:hidden;white-space:nowrap">{words}</header>',
+                     f'<header><div style="overflow:hidden;white-space:nowrap">{words}</div></header>'):
+            found = self.covered(COVERED.replace('<header><a href="#top">נוגה</a></header>', head), 'mobile')
+            self.assertTrue(found and 'is painted over' in found[0]['detail'], (head[:40], found))
 
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
@@ -248,6 +258,16 @@ class NoEmblemBesideTheName(unittest.TestCase):
     def test_a_symbol_in_the_names_own_text_is_a_mark(self):
         for header in ('<a href="#top">🌸 נוגה</a>', '<a href="#top">◆ נוגה</a>', '<a href="#top" data-148-brand><b>✿ נוגה</b></a>'):
             self.assertEqual(self.marks(header + '<nav><a href="#a">שיעורים</a></nav>'), 'an emoji or symbol character', header)
+
+    def test_a_strip_beside_the_name_is_not_the_name(self):
+        nav = '<nav><a href="#a">שיעורים</a></nav>'
+        for header in ('<div><span>📞 050-1234567</span></div><a href="#top">נוגה</a>', '<span>★ 4.9</span><a href="#top">נוגה</a>',
+                       '<a href="#top">נוגה</a><span>★ 4.9 לנוגה בגוגל</span>'):
+            self.assertIsNone(self.marks(header + nav), header)
+
+    def test_a_symbol_in_the_second_part_of_a_split_name_is_a_mark(self):
+        header = '<a href="#top"><span>סטודיו</span> <span>🌸 נוגה</span></a><nav><a href="#a">שיעורים</a></nav>'
+        self.assertEqual(self.marks(header, 'סטודיו נוגה'), 'an emoji or symbol character')
 
     def test_the_menus_icon_in_a_label_or_a_summary_is_not_a_mark(self):
         for menu in ('<label for="t" aria-label="תפריט"><svg width="24" height="24"></svg></label>',

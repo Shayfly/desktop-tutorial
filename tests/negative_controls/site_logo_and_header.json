@@ -68,7 +68,8 @@
     "test_a_hero_over_the_sticky_bar_is_found_on_both_screens",
     "test_a_bar_above_the_page_is_clean_and_a_see_through_one_is_not",
     "test_a_white_page_behind_the_text_does_not_back_a_see_through_bar",
-    "test_rows_that_cover_a_wrapped_header_are_found"
+    "test_rows_that_cover_a_wrapped_header_are_found",
+    "test_a_bar_whose_line_runs_off_the_screen_is_still_checked"
    ],
    "envs": [
     "browser"
@@ -265,7 +266,8 @@
    ],
    "expect_failed": [
     "test_legal_signs_the_names_own_characters_and_symbols_beside_words_are_type",
-    "test_the_gate_of_the_route_returns_the_page_that_draws_one"
+    "test_the_gate_of_the_route_returns_the_page_that_draws_one",
+    "test_a_strip_beside_the_name_is_not_the_name"
    ],
    "envs": [
     "browser"
@@ -400,7 +402,8 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_a_symbol_in_the_names_own_text_is_a_mark"
+    "test_a_symbol_in_the_names_own_text_is_a_mark",
+    "test_a_symbol_in_the_second_part_of_a_split_name_is_a_mark"
    ],
    "envs": [
     "browser"
@@ -412,8 +415,13 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "const live = (e, r) => !e.closest('[inert]') && document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2).includes(e);",
-     "new": "const live = (e, r) => true;"
+     "old": "if (e.closest('[inert]')) return null;",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(e)",
+     "new": "true"
     }
    ],
    "targets": [
@@ -441,6 +449,86 @@
    ],
    "expect_failed": [
     "test_rows_that_cover_a_wrapped_header_are_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a phone or rating strip before the name is read as the name",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "((!name || el.textContent.includes(name)) && (n === named || n.parentElement === el))",
+     "new": "(n === named || n.parentElement === el || (!!name && n.textContent.includes(name)))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_strip_beside_the_name_is_not_the_name"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "an emoji in the second part of a split name passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "const own = (n) => part(n.textContent) || (",
+     "new": "const own = (n) => ("
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_symbol_in_the_second_part_of_a_split_name_is_a_mark"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a section's own header makes its sticky row count as covering the bar",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "const PAGE_HEAD = 'header:not(:is(section, article, aside, main) header)';",
+     "new": "const PAGE_HEAD = 'header';"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_reported_on_any_of_them"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a line that runs off the screen is not counted as content of the bar",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "elementsFromPoint((left + right) / 2, (top + bottom) / 2)",
+     "new": "elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_bar_whose_line_runs_off_the_screen_is_still_checked"
    ],
    "envs": [
     "browser"
