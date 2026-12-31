@@ -584,23 +584,35 @@ SCRIPT = build_script()
 # The reviewers (design_review, g_apple.reviewers) judged a site by the first screen of its home page: two pictures. The
 # owner's build "גלידה של מאיה" was approved that way and was amateur below the fold and on every other page.
 # OMNI_REVIEW_FULL_PAGE = off | on (default off: as it was; any other value raises). On, after the two-viewport check
-# passed, every page of the site -- the home page and the pages its menu links, at most MAX_FULL_PAGES -- is captured WHOLE at
-# both viewports, and the reviewers get those pictures in place of the two first screens.
+# passed, every page of the site -- the home page and the pages its menu links, at most MAX_FULL_PAGES -- is captured as a
+# visitor sees it, and the reviewers get those pictures in place of the two first screens.
 #
-# One picture per page and viewport, a SHEET: the whole page, top to bottom, cut into columns that sit side by side from
-# left to right (the first column is the top of the page), so a tall page stays readable where one tall picture would be
-# shrunk to nothing by the model. A page too tall for the sheet at its smallest column is cut at the sheet's end, and the
-# evidence says so (`cut`). The sandbox returns at most 100,000 characters of output, so each sheet is its own browser
-# run: what this costs is up to 2 x MAX_FULL_PAGES sandbox browser runs a round, and more picture tokens in each review
-# call -- which is why it is a flag. Nothing is reviewed silently less: a sheet that could not be made is named in the
-# evidence, and when none could, the reviewers get the first screens and are told so, as before.
+# 2026-12-30, the critic scored a finished one-page site 42/38/34 for an empty gallery and missing photos the owner's phone
+# showed in place: the capture was one full-page screenshot taken without scrolling, so a section revealed by an
+# IntersectionObserver was still invisible and a lazy image was never asked for, and the 8,282 px page was shrunk to a third.
+# Now the page is scrolled to its end first (bounded), fonts, images and video are waited for, and the pictures are SCREENS:
+# the viewport is photographed while the page is scrolled to each position, on a desktop, a tablet and a phone, and a picture
+# holds a few of them at a readable size. No picture is a full_page screenshot. Each picture is one sandbox browser run (the
+# sandbox returns at most 100,000 characters of output); how many there are is bounded by CAPTURE_LAYOUT, and screens left
+# out of a long page are sampled evenly (first and last kept) and reported (`cut`, `screens`, `total_screens`).
+# The same runs measure what a picture cannot show: what stays invisible when scrolled into view, broken images, which
+# screens move (two shots a moment apart) and what the menus and gallery buttons change when pressed.
 FULL_PAGE_FLAG = 'OMNI_REVIEW_FULL_PAGE'
 FULL_PAGE_MODES = ('off', 'on')
 MAX_FULL_PAGES = 5                   # the home page and four more
-SHEET_W, SHEET_H = 1440, 1500
 SHOT_LIMIT = 70000                   # base64 characters of one picture: the sandbox returns the last 100,000 of stdout
-# column widths tried in order, per viewport: the widest at which the whole page fits the sheet
-SHEET_COLUMNS = {'desktop': (720, 480, 360), 'mobile': (390, 360, 288, 240)}
+CAPTURE_VIEWS = {'desktop': (1440, 900, False), 'tablet': (820, 1180, True), 'mobile': (390, 844, True)}
+# (most pictures, screens a picture, width of one screen in it). A long page takes MORE screens into each picture at a
+# smaller FRAME_WIDTHS (24 screens or more in one picture) before any screen is left out. 'one': a one-page site, 10 pictures;
+# 'many': one picture per page on the desktop and the phone, and the tablet on the home page only while pages <= 4
+# (g_apple.reviewers.MAX_REVIEW_IMAGES pictures fit one review call).
+CAPTURE_LAYOUT = {'one': {'desktop': (5, 2, 1000), 'tablet': (2, 2, 615), 'mobile': (3, 3, 390)},
+                  'many': {'desktop': (1, 4, 720), 'tablet': (1, 4, 390), 'mobile': (1, 4, 390)}}
+FRAME_WIDTHS = {'desktop': (1000, 720, 480, 360), 'tablet': (615, 480, 390, 300, 240), 'mobile': (390, 360, 288, 240, 180)}
+SHEET_MAX = (1560, 1800)             # the widest and tallest picture
+TABLET_PAGES = 4                     # a site of more pages gets no tablet picture, and the evidence says so
+# every screen of a page is measured, not only the photographed ones, within these; a page not measured to its end says so
+CAPTURE_LIMITS = {'scroll_steps': 40, 'controls': 5, 'measured_screens': 40, 'measure_s': 45}
 
 
 def full_page_mode() -> str:
@@ -611,89 +623,432 @@ def full_page_mode() -> str:
     return value
 
 
-# Runs inside the sandbox; argv[1] = viewport name, argv[2] = index of the page in the site's page list. Free of omni_prod imports.
-FULL_SCRIPT = r"""
+# What both sandbox scripts below start with: the product's server, and `ready(page)` = scroll to the end of the page one
+# screen at a time (so a reveal-on-scroll fires and a lazy image is asked for), wait for fonts, images and video, and
+# come back to the top. Free of omni_prod imports.
+_BOOT = r"""
 import base64, json, math, os, subprocess, sys, time, urllib.request
-VIEW = {"desktop": (1440, 900, False), "mobile": (390, 844, True)}[sys.argv[1]]
-INDEX = int(sys.argv[2])
-MAX_PAGES, SHEET_W, SHEET_H, LIMIT = %(max_pages)d, %(sheet_w)d, %(sheet_h)d, %(limit)d
-COLUMNS = %(columns)s[sys.argv[1]]
+VIEWS = @VIEWS@
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
 srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-base = "http://127.0.0.1:%%d" %% port
+base = "http://127.0.0.1:%d" % port
 for _ in range(60):
     try:
         urllib.request.urlopen(base + c.get("health_path", "/"), timeout=2); break
     except Exception:
         time.sleep(0.5)
+SETTLE = '''async () => {
+  const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+  const once = (el, ok) => new Promise(r => { el.addEventListener(ok, r, {once: true}); el.addEventListener('error', r, {once: true}); });
+  if (document.fonts) await wait(document.fonts.ready, 3000);
+  const images = () => [...document.images].filter(i => !i.complete);
+  const videos = () => [...document.querySelectorAll('video')].filter(v => v.readyState < 2 && !v.poster);
+  await wait(Promise.all(images().filter(i => !i._omniLate).map(i => once(i, 'load'))), 4000);
+  await wait(Promise.all(videos().filter(v => !v._omniLate).map(v => once(v, 'loadeddata'))), 3000);
+  for (const late of [...images(), ...videos()]) late._omniLate = true;     // timed out once: not waited for again
+  return {images_pending: images().length, videos_pending: videos().length};
+}'''
+HEIGHT = "() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)"
+def to(page, y, ms):
+    page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", y)
+    page.wait_for_timeout(ms)
+def ready(page, vh):
+    step, y, n, limit = int(vh * 0.8), 0, 0, @STEPS@
+    while y < int(page.evaluate(HEIGHT)) and n < limit:
+        to(page, y, 150)
+        y, n = y + step, n + 1
+    pending = page.evaluate(SETTLE)
+    pending["scroll_limit_hit"] = y < int(page.evaluate(HEIGHT))
+    to(page, 0, 300)
+    return pending
+def browser(p):
+    return p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
+                             args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+def context(b, name):
+    w, h, mobile = VIEWS[name]
+    return b.new_context(viewport={"width": w, "height": h}, is_mobile=mobile, has_touch=mobile,
+                         device_scale_factor=1, locale="he-IL")
+"""
+
+# Runs inside the sandbox; argv[1] = viewport, argv[2] = index of the page in the site's page list, argv[3] = which picture
+# of that page and viewport.
+_FULL_BODY = r"""
+INDEX, PART = int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 0
+VIEW = VIEWS[sys.argv[1]]
+MAX_PAGES, LIMIT, LAYOUT, TABLET_PAGES = @PAGES@, @LIMIT@, @LAYOUT@, @TABLET@
+WIDTHS, SHEET_MAX, MEASURED, MEASURE_S = @WIDTHS@, @SHEET@, @SCREENS@, @BUDGET@
+OVERVIEW = len(sys.argv) > 4 and sys.argv[4] == "overview"     # a one-page site whole in one picture, for brief_judge
+PICTURES_ONLY = len(sys.argv) > 4 and sys.argv[4] == "pictures"   # the run that also measures failed: the pictures alone
+def grid(per, pref):
+    for fw in WIDTHS[sys.argv[1]]:
+        if fw > pref:
+            continue
+        fh = round(fw * VIEW[1] / VIEW[0])
+        cols = max(1, min(per, (SHEET_MAX[0] + 6) // (fw + 6)))
+        if math.ceil(per / cols) * (fh + 6) - 6 <= SHEET_MAX[1]:
+            return fw, fh, cols, per
+    cols = (SHEET_MAX[0] + 6) // (fw + 6)
+    return fw, fh, cols, cols * ((SHEET_MAX[1] + 6) // (fh + 6))
 LINKS = '''() => { const seen = [];
   for (const sel of ['header nav a[href]', 'nav a[href]']) {
     for (const a of document.querySelectorAll(sel)) { let u; try { u = new URL(a.getAttribute('href'), location.href); } catch (e) { continue; }
       if (u.origin !== location.origin) continue; if (!seen.includes(u.pathname)) seen.push(u.pathname); }
     if (seen.length) break; }
   return seen; }'''
-out = {"viewport": sys.argv[1], "index": INDEX, "pages": [], "more_pages": 0, "page": None, "sheet": None, "error": None}
+# every element of the document that is invisible, scrolled to the middle of the screen and read again: hidden only when it is
+# still invisible there, so what reveals on scroll is not flagged and no band of any screen is left unread
+SEEN = '''async () => { const hidden = [], wait = ms => new Promise(r => setTimeout(r, ms));
+  const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/)[0] : '');
+  const low = el => { let o = 1; for (let a = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1'); return o < 0.05; };
+  const found = [...document.querySelectorAll('h1,h2,h3,p,li,figure,img,video')].filter(el => { const r = el.getBoundingClientRect();
+    return r.width && r.height && (['IMG', 'VIDEO'].includes(el.tagName) || el.textContent.trim()) && low(el); });
+  let read = 0;
+  for (const el of found) {
+    if (hidden.includes(name(el))) continue;
+    if (read++ >= 20) break;
+    el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); await wait(600);
+    if (low(el)) hidden.push(name(el)); }
+  return {hidden, broken: [...document.images].filter(i => i.complete && i.getAttribute('src') && !i.naturalWidth).map(name)}; }'''
+CONTROLS = ('button[aria-expanded], [role=button][aria-expanded], summary, button[class*=burger i], button[class*=menu i], '
+            '[class*=gallery i] button, [class*=slider i] button, [class*=carousel i] button')
+STATE = "() => location.href + document.body.innerHTML + document.body.innerText"
+def press(page):
+    out = []
+    found = page.locator(CONTROLS)
+    for i in range(found.count()):
+        if len(out) >= @CONTROLS@:
+            break
+        el = found.nth(i)
+        try:
+            if not el.is_visible():
+                continue
+            label = (el.get_attribute("aria-label") or el.inner_text() or el.get_attribute("class") or "")[:40].strip()
+            el.scroll_into_view_if_needed(timeout=1000)
+            before = page.evaluate(STATE)
+            el.click(timeout=1500, no_wait_after=True)
+            page.wait_for_timeout(500)
+            out.append({"control": label, "changed": page.evaluate(STATE) != before})
+            if el.is_visible():
+                el.click(timeout=1500, no_wait_after=True)
+                page.wait_for_timeout(300)
+        except Exception as e:
+            out.append({"control": "control %d" % i, "changed": None, "error": type(e).__name__})
+    return out
+out = {"viewport": sys.argv[1], "index": INDEX, "part": PART, "parts": 0, "pages": [], "more_pages": 0, "page": None,
+       "sheet": None, "measured": None, "error": None}
 shot = None
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
-                          args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+    b = browser(p)
     try:
-        # reduced motion: a whole-page picture scrolls the page, and a site that reveals its sections on scroll (the
-        # section library's motion.js) would be photographed with everything below the first screen still hidden
-        ctx = b.new_context(viewport={"width": VIEW[0], "height": VIEW[1]}, is_mobile=VIEW[2], has_touch=VIEW[2],
-                            device_scale_factor=1, locale="he-IL", reduced_motion="reduce")
-        page = ctx.new_page()
+        page = context(b, sys.argv[1]).new_page()
         page.goto(base + "/", wait_until="load", timeout=15000)
         page.wait_for_timeout(600)
         home = page.evaluate("() => location.pathname")
         paths = [home] + [x for x in page.evaluate(LINKS) if x not in (home, "/", "/index.html")]
         out["pages"], out["more_pages"] = paths[:MAX_PAGES], max(0, len(paths) - MAX_PAGES)
-        if INDEX < len(out["pages"]):
+        many = len(out["pages"]) > 1
+        most, per, pref = LAYOUT["many" if many or OVERVIEW else "one"][sys.argv[1]]
+        if many and sys.argv[1] == "tablet" and (INDEX or len(out["pages"]) > TABLET_PAGES):
+            most = 0
+        if INDEX < len(out["pages"]) and most:
             path = out["pages"][INDEX]
             if INDEX:
                 page.goto(base + path, wait_until="load", timeout=15000)
                 page.wait_for_timeout(600)
-            height = int(page.evaluate("() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)"))
-            whole = base64.b64encode(page.screenshot(type="jpeg", quality=72, full_page=True)).decode()
-            cw, cols = COLUMNS[-1], SHEET_W // COLUMNS[-1]
-            for w in COLUMNS:                       # the widest column at which the whole page fits the sheet
-                if height * w / VIEW[0] <= (SHEET_W // w) * SHEET_H:
-                    cw, cols = w, SHEET_W // w
-                    break
-            scaled = height * cw / VIEW[0]
-            used = max(1, min(cols, math.ceil(scaled / SHEET_H)))
-            sheet_h = SHEET_H if used > 1 else max(200, min(SHEET_H, math.ceil(scaled)))
-            html = ("<!doctype html><html><head><style>html,body{margin:0;background:#fff}body{display:flex}"
-                    ".c{flex:none;width:%%dpx;height:%%dpx;background-image:url(data:image/jpeg;base64,%%s);background-size:%%dpx auto;"
-                    "background-repeat:no-repeat}</style></head><body>%%s</body></html>") %% (
-                cw, sheet_h, whole, cw,
-                "".join('<div class="c" style="background-position:0 -%%dpx"></div>' %% (i * SHEET_H) for i in range(used)))
-            sheet = b.new_context(viewport={"width": cw * used, "height": sheet_h}, device_scale_factor=1).new_page()
-            sheet.set_content(html, wait_until="load")
-            sheet.wait_for_timeout(200)
-            quality = None
-            for q in (55, 40, 28, 18, 10):
-                candidate = sheet.screenshot(type="jpeg", quality=q, full_page=False)
-                if len(candidate) * 4 // 3 < LIMIT:
-                    shot, quality = base64.b64encode(candidate).decode(), q
-                    break
-            out["page"] = path
-            out["sheet"] = {"columns": used, "column_px": cw, "page_px": [VIEW[0], height], "quality": quality,
-                            "cut": scaled > cols * SHEET_H, "bytes": len(shot) * 3 // 4 if shot else 0}
-            if shot is None:
-                out["error"] = "the sheet is larger than the sandbox returns at the lowest quality"
+            vw, vh = VIEW[0], VIEW[1]
+            settle = ready(page, vh)
+            height = int(page.evaluate(HEIGHT))
+            total = max(1, math.ceil(height / vh))
+            fw, fh, cols, per = grid(max(per, math.ceil(total / most)), pref)
+            room = most * per
+            chosen = list(range(total)) if total <= room else sorted({round(i * (total - 1) / (room - 1)) for i in range(room)})
+            out["parts"] = max(1, math.ceil(len(chosen) / per))
+            mine = chosen[PART * per:(PART + 1) * per]
+            frames, moving = [], []
+            def look(n, measure):
+                to(page, max(0, min(n * vh, height - vh)), 600)
+                page.evaluate(SETTLE)
+                frame = page.screenshot(type="jpeg", quality=82, full_page=False)
+                if measure:
+                    page.wait_for_timeout(400)
+                    if page.screenshot(type="jpeg", quality=82, full_page=False) != frame:
+                        moving.append(n + 1)
+                return frame
+            started, measuring = time.time(), PART == 0 and not OVERVIEW and not PICTURES_ONLY
+            for n in mine:                               # the pictures first: the time limit never costs a picture
+                frames.append(look(n, measuring))
+            if measuring:
+                measured = len(mine)
+                for n in range(min(total, MEASURED)):
+                    if n in mine:
+                        continue
+                    if time.time() - started > MEASURE_S:
+                        break
+                    look(n, True)
+                    measured += 1
+                seen = page.evaluate(SEEN)
+                to(page, 0, 200)
+                out["measured"] = dict(settle, hidden_in_view=seen["hidden"][:8], broken_images=seen["broken"][:8],
+                                       moving_screens=sorted(moving), screens_measured=measured, total_screens=total,
+                                       controls=press(page))
+            if frames:
+                used = min(cols, len(frames))
+                rows = math.ceil(len(frames) / used)
+                html = ("<!doctype html><html><head><style>html,body{margin:0;background:#888}body{display:grid;gap:6px;"
+                        "grid-template-columns:repeat(%d,%dpx)}img{display:block;width:%dpx;height:%dpx}</style></head><body>%s"
+                        "</body></html>") % (used, fw, fw, fh, "".join(
+                            '<img src="data:image/jpeg;base64,%s">' % base64.b64encode(f).decode() for f in frames))
+                sheet = b.new_context(viewport={"width": used * fw + 6 * (used - 1), "height": rows * fh + 6 * (rows - 1)},
+                                      device_scale_factor=1).new_page()
+                sheet.set_content(html, wait_until="load")
+                sheet.wait_for_timeout(200)
+                quality = None
+                for q in (55, 40, 28, 18, 10):
+                    candidate = sheet.screenshot(type="jpeg", quality=q, full_page=False)
+                    if len(candidate) * 4 // 3 < LIMIT:
+                        shot, quality = base64.b64encode(candidate).decode(), q
+                        break
+                out["page"] = path
+                out["sheet"] = {"columns": used, "column_px": fw, "page_px": [vw, height], "quality": quality,
+                                "screens": [n + 1 for n in mine], "total_screens": total, "cut": len(chosen) < total,
+                                "bytes": len(shot) * 3 // 4 if shot else 0}
+                if shot is None:
+                    out["error"] = "the sheet is larger than the sandbox returns at the lowest quality"
     except Exception as e:
-        out["error"] = ("%%s: %%s" %% (type(e).__name__, e))[:300]
+        out["error"] = ("%s: %s" % (type(e).__name__, e))[:300]
     b.close()
 srv.terminate()
 if shot:
     print("OMNI_VISUAL_FULL_SHOT " + shot)
 print("OMNI_VISUAL_FULL " + json.dumps(out, ensure_ascii=False))
-""" % {'max_pages': MAX_FULL_PAGES, 'sheet_w': SHEET_W, 'sheet_h': SHEET_H, 'limit': SHOT_LIMIT,
-       'columns': json.dumps(SHEET_COLUMNS)}
+"""
+
+
+def _sandbox_script(body: str) -> str:
+    text = _BOOT + body
+    for key, value in (('@VIEWS@', repr(CAPTURE_VIEWS)), ('@STEPS@', str(CAPTURE_LIMITS['scroll_steps'])),
+                       ('@CONTROLS@', str(CAPTURE_LIMITS['controls'])), ('@PAGES@', str(MAX_FULL_PAGES)),
+                       ('@LIMIT@', str(SHOT_LIMIT)), ('@LAYOUT@', repr(CAPTURE_LAYOUT)), ('@TABLET@', str(TABLET_PAGES)),
+                       ('@WIDTHS@', repr(FRAME_WIDTHS)), ('@SHEET@', repr(SHEET_MAX)),
+                       ('@SCREENS@', str(CAPTURE_LIMITS['measured_screens'])), ('@BUDGET@', str(CAPTURE_LIMITS['measure_s']))):
+        text = text.replace(key, value)
+    return text
+
+
+FULL_SCRIPT = _sandbox_script(_FULL_BODY)
+
+
+# ---- evidence for a must_fix (2026-12-30) ---------------------------------------------------------------------------------
+# The design critic's must_fix starts a paid repair, and it said "empty gallery" of a gallery that was full. A must_fix now
+# names a claim of CLAIMS and the element it is about, and this script measures that claim in the browser, scrolled into
+# view, with a focused picture of the element. What it cannot confirm is a suggestion (design_review.apply_evidence).
+CLAIMS = ('hidden', 'empty', 'broken_image', 'tiny_text', 'clipped', 'overflow', 'overlap', 'low_contrast', 'missing_text',
+          'not_moving')
+MAX_CLAIMS = 4                       # claims measured in one run (their focused pictures share the sandbox's output)
+CLAIM_SHOT_LIMIT = 20000             # base64 characters of one focused picture
+CLAIMS_FILE = '.omni/_sandbox/claims.json'
+
+_VERIFY_BODY = r"""
+CLAIMED = json.load(open(".omni/_sandbox/claims.json", encoding="utf-8"))
+PATH = sys.argv[2] if len(sys.argv) > 2 else "/"
+MEASURE = '''([claim, selector, text]) => {
+  const flat = s => String(s || '').toLowerCase().replace(/\\s+/g, ' ').trim();
+  if (claim === 'missing_text') {
+    const there = flat(document.body.innerText).includes(flat(text));
+    return {state: there ? 'refuted' : 'confirmed', measured: there ? 'the words are on the page' : 'the words are not in the text the page shows'};
+  }
+  let all; try { all = [...document.querySelectorAll(selector)]; } catch (e) { return {state: 'unverifiable', measured: 'not a CSS selector'}; }
+  const shown = el => { const r = el.getBoundingClientRect(); let o = 1;
+    for (let a = el; a; a = a.parentElement) { const s = getComputedStyle(a); if (s.display === 'none' || s.visibility === 'hidden') return false; o *= parseFloat(s.opacity || '1'); }
+    return o >= 0.05 && r.width > 1 && r.height > 1; };
+  const vis = all.filter(shown);
+  if (claim === 'hidden') {
+    if (vis.length) return {state: 'refuted', measured: vis.length + ' of ' + all.length + ' matching elements are visible'};
+    if (all.length) return {state: 'confirmed', measured: all.length + ' matching elements, none visible after scrolling to them'};
+    return /[.#]/.test(selector) ? {state: 'unverifiable', measured: 'no element matches this class or id'}
+                                 : {state: 'confirmed', measured: 'no such element on the page', absent: true};
+  }
+  if (!vis.length) return {state: 'unverifiable', measured: 'no visible element matches'};
+  const el = vis[0];
+  const within = sel => vis.flatMap(e => [...(e.matches(sel) ? [e] : []), ...e.querySelectorAll(sel)]);
+  const texts = vis.flatMap(e => [e, ...e.querySelectorAll('*')]).filter(e => shown(e) && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()));
+  const say = (bad, yes, no) => ({state: bad ? 'confirmed' : 'refuted', measured: bad ? yes : no});
+  if (claim === 'empty') {
+    const media = within('img').some(i => shown(i) && i.naturalWidth) || within('video,canvas,svg,iframe').some(shown)
+      || vis.some(e => [e, ...e.querySelectorAll('*')].some(x => getComputedStyle(x).backgroundImage !== 'none'));
+    return say(!media && !el.innerText.trim(), 'no text and no loaded picture inside it', 'it holds text or a loaded picture');
+  }
+  if (claim === 'broken_image') {
+    const bad = within('img').filter(i => !i.complete || !i.naturalWidth).length;
+    return say(bad > 0, bad + ' images did not load', within('img').length + ' images, all loaded');
+  }
+  if (claim === 'tiny_text') {
+    if (!texts.length) return {state: 'unverifiable', measured: 'no text in it'};
+    const min = Math.min(...texts.map(e => parseFloat(getComputedStyle(e).fontSize)));
+    return say(min < 12, 'text of ' + min + 'px', 'the smallest text is ' + min + 'px');
+  }
+  const wide = e => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 2 || r.left < -2; };
+  if (claim === 'overflow') return say(vis.some(wide), 'it reaches past the edge of the screen', 'it is inside the screen');
+  if (claim === 'clipped') {
+    const cut = texts.filter(e => { for (let a = e; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a);
+      if ((/hidden|clip/.test(s.overflowX) && a.scrollWidth > a.clientWidth + 2) || (/hidden|clip/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 2)) return true; }
+      return wide(e); }).length;
+    return say(cut > 0, cut + ' texts are cut by their box or the screen', 'no text is cut');
+  }
+  if (claim === 'overlap') {
+    const over = texts.filter(e => { const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false; const top = document.elementFromPoint(x, y);
+      return top && !e.contains(top) && !top.contains(e); }).length;
+    return say(over > 0, over + ' texts have another element on top of them', 'nothing covers its text');
+  }
+  if (claim === 'low_contrast') {
+    const rgb = c => (c.match(/[\\d.]+/g) || []).map(Number);
+    const lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    let worst = null;
+    for (const e of texts) {
+      let bg = null, picture = false;
+      for (let a = e; a && !bg; a = a.parentElement) { const s = getComputedStyle(a); if (s.backgroundImage !== 'none') { picture = true; break; }
+        const c = rgb(s.backgroundColor); if (c.length === 3 || c[3] > 0.9) bg = c; }
+      if (picture) continue;
+      const s = getComputedStyle(e), a = lum(rgb(s.color)), z = lum(bg || [255, 255, 255]);
+      const ratio = (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05), size = parseFloat(s.fontSize);
+      const need = size >= 24 || (size >= 18.66 && parseInt(s.fontWeight) >= 700) ? 3 : 4.5;
+      if (worst === null || ratio / need < worst[0] / worst[1]) worst = [ratio, need];
+    }
+    if (!worst) return {state: 'unverifiable', measured: 'no text on a plain background'};
+    return say(worst[0] < worst[1], 'contrast ' + worst[0].toFixed(2) + ':1, needs ' + worst[1] + ':1', 'the lowest contrast is ' + worst[0].toFixed(2) + ':1');
+  }
+  return null;
+}'''
+results = []
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = browser(p)
+    try:
+        page = context(b, sys.argv[1]).new_page()
+        answer = page.goto(base + PATH, wait_until="load", timeout=15000)
+        if answer is not None and answer.status >= 400:
+            raise RuntimeError("the site has no page %s (HTTP %d)" % (PATH, answer.status))
+        page.wait_for_timeout(600)
+        vh = VIEWS[sys.argv[1]][1]
+        ready(page, vh)
+        for item in CLAIMED:
+            res = {"n": item["n"], "state": "unverifiable", "measured": "", "shot": None}
+            try:
+                claim, selector = item["claim"], item.get("selector") or ""
+                found = page.locator(selector).first if selector and claim != "missing_text" else None
+                if found is not None and found.count():
+                    found.evaluate("e => e.scrollIntoView({block: 'center', behavior: 'instant'})")
+                    page.wait_for_timeout(700)
+                    page.evaluate(SETTLE)
+                box = found.bounding_box() if found is not None and found.count() else None
+                clip = None
+                if box:
+                    w, h = VIEWS[sys.argv[1]][0], vh
+                    x, y = max(0, box["x"]), max(0, box["y"])
+                    cw, ch = min(w, box["x"] + box["width"]) - x, min(h, box["y"] + box["height"]) - y
+                    if cw >= 2 and ch >= 2:
+                        clip = {"x": x, "y": y, "width": cw, "height": ch}
+                if claim == "not_moving":
+                    if clip:
+                        first = page.screenshot(type="png", clip=clip)
+                        page.wait_for_timeout(1200)
+                        still = page.screenshot(type="png", clip=clip) == first
+                        res.update(state="confirmed" if still else "refuted",
+                                   measured="two shots 1.2 s apart are the same" if still else "it changes between two shots 1.2 s apart")
+                    else:
+                        res["measured"] = "no visible element matches"
+                else:
+                    res.update(page.evaluate(MEASURE, [claim, selector, item.get("text") or ""]) or {})
+                for q in (60, 35, 15):
+                    picture = page.screenshot(type="jpeg", quality=q, clip=clip) if clip else page.screenshot(type="jpeg", quality=q)
+                    if len(picture) * 4 // 3 < @CLAIM_LIMIT@:
+                        res["shot"] = base64.b64encode(picture).decode()
+                        break
+            except Exception as e:
+                res.update(state="unverifiable", measured=("%s: %s" % (type(e).__name__, e))[:200])
+            results.append(res)
+    except Exception as e:
+        print("OMNI_VISUAL_VERIFY_ERROR " + ("%s: %s" % (type(e).__name__, e))[:300])
+    b.close()
+srv.terminate()
+print("OMNI_VISUAL_VERIFY " + json.dumps(results, ensure_ascii=False))
+"""
+
+VERIFY_SCRIPT = _sandbox_script(_VERIFY_BODY).replace('@CLAIM_LIMIT@', str(CLAIM_SHOT_LIMIT))
+
+
+def _page_path(name: str) -> str:
+    """The path of a page as a reviewer may name it: 'menu.html', '/menu.html', '/', 'index.html'."""
+    name = str(name or '').strip()
+    return '/' if name in ('', '/', 'index.html', '/index.html') else '/' + name.lstrip('/')
+
+
+def verify_claims(repository, run, claims: list[dict], pages: list[str] | None = None, more_pages: int = 0) -> list[dict]:
+    """[{'n', 'state': confirmed|refuted|unverifiable, 'measured', 'viewport', 'page', 'shot': jpeg bytes|None}] for claims
+    [{'n', 'claim', 'selector', 'text', 'viewport', 'page'?}]. A claim is measured on the page it names ("/" when it names
+    none); `pages` is the site's page list when the capture found it: then words missing with no page named count only when
+    every page lacks them, never when the site has `more_pages` past that list, and "no such element" needs the page named. One run per viewport and page; 'both' is confirmed
+    when either viewport shows it. Claims past MAX_CLAIMS and failed runs are unverifiable, with the reason. Never raises
+    for a failed run (a cancel, a deadline or a budget stop still ends the build)."""
+    from .verification_verdict import reraise_control
+    best: dict[int, dict] = {c['n']: {'n': c['n'], 'state': 'unverifiable', 'measured': 'past the bound of claims measured',
+                                      'viewport': None, 'shot': None} for c in claims}
+    rank = {'confirmed': 2, 'refuted': 1, 'unverifiable': 0}
+    known = list(dict.fromkeys(_page_path(p) for p in pages or ()))
+    many = len(known) > 1
+    groups: dict[tuple[str, str], list[dict]] = {}
+    where: dict[int, list[str]] = {}
+    for c in claims[:MAX_CLAIMS]:
+        everywhere = c.get('claim') == 'missing_text' and not c.get('page') and many
+        where[c['n']] = known if everywhere else [_page_path(c.get('page'))]
+        for view in {'phone': ('mobile',), 'mobile': ('mobile',), 'tablet': ('tablet',),
+                     'both': ('desktop', 'mobile')}.get(c.get('viewport'), ('desktop',)):
+            for path in where[c['n']]:
+                groups.setdefault((view, path), []).append(c)
+    got: dict[tuple[int, str], dict[str, dict]] = {}          # (claim, viewport) -> {page: answer}
+    for at, ((view, path), mine) in enumerate(groups.items()):
+        try:
+            staged, argv = staged_script(repository, 'visual_verify', VERIFY_SCRIPT, view, path)
+            staged[CLAIMS_FILE] = json.dumps([{k: c.get(k) for k in ('n', 'claim', 'selector', 'text')} for c in mine],
+                                             ensure_ascii=False)
+            label = f'visual-verify-{view}' + (f'-{at}' if path != '/' else '')
+            stdout = str(run(staged, argv, label, profile=BROWSER_PROFILE).get('stdout', ''))
+            lines = [x for x in stdout.splitlines() if x.startswith('OMNI_VISUAL_VERIFY ')]
+            results = json.loads(lines[-1][len('OMNI_VISUAL_VERIFY '):])
+            why = next((x for x in stdout.splitlines() if x.startswith('OMNI_VISUAL_VERIFY_ERROR ')), 'no result')
+        except Exception as exc:
+            reraise_control(exc)
+            results, why = [], f'{type(exc).__name__}: {exc}'[:200]
+        answered = {r.get('n'): r for r in results if isinstance(r, dict) and r.get('state') in rank}
+        for c in mine:
+            r = answered.get(c['n']) or {'state': 'unverifiable', 'measured': why}
+            if r.get('absent') and many and not c.get('page'):
+                r = {'state': 'unverifiable', 'measured': 'a site of several pages: "no such element" needs the page named'}
+            got.setdefault((c['n'], view), {})[path] = r
+    for (n, view), answers in got.items():
+        states = [a['state'] for a in answers.values()]
+        if len(where[n]) > 1:            # words looked for on every page: missing only when no page has them
+            state = 'refuted' if 'refuted' in states else ('confirmed' if set(states) == {'confirmed'} else 'unverifiable')
+        else:
+            state = states[0]
+        claim = next(c for c in claims if c['n'] == n)
+        if state == 'confirmed' and more_pages and claim.get('claim') == 'missing_text' and not claim.get('page'):
+            state = 'unverifiable'       # the words may stand on a page that was never opened
+            answers = {p: {**a, 'state': state, 'measured': f'{more_pages} more page(s) of the site were not read'}
+                       for p, a in answers.items()}
+        path, r = next(((p, a) for p, a in answers.items() if a['state'] == state), next(iter(answers.items())))
+        if best[n]['viewport'] is None or rank[state] > rank[best[n]['state']]:
+            try:
+                shot = base64.b64decode(r.get('shot') or '', validate=True) or None
+            except ValueError:
+                shot = None
+            best[n] = {'n': n, 'state': state, 'measured': str(r.get('measured', ''))[:200], 'viewport': view,
+                       'page': path, 'shot': shot}
+    return list(best.values())
 
 
 def parse_full(stdout: str) -> tuple[dict | None, bytes | None]:
@@ -715,46 +1070,90 @@ def parse_full(stdout: str) -> tuple[dict | None, bytes | None]:
 
 
 def full_page_shots(repository, run) -> tuple[list[dict], dict]:
-    """([{'page', 'viewport', 'image': jpeg bytes, 'cut'}], evidence) of every page of the site at both viewports. Bounded:
-    at most MAX_FULL_PAGES pages x 2 viewports runs. A run that fails or returns no sheet is named in the evidence's
-    `not_captured` with its reason; the pages past the bound are counted in `more_pages`. Never raises for a failed run
-    (a cancel, a deadline or a budget stop still ends the build)."""
+    """([{'page', 'viewport', 'image': jpeg bytes, 'cut', 'part', 'parts', 'screens', 'total_screens', 'measured'?}],
+    evidence) of every page of the site on a desktop, a tablet and a phone (CAPTURE_LAYOUT). Bounded: at most
+    MAX_FULL_PAGES pages and CAPTURE_LAYOUT's pictures of each. A run that fails or returns no sheet is named in the
+    evidence's `not_captured` with its reason; the pages past the bound are counted in `more_pages`; screens of a long page
+    that are not shown are in `screens_not_shown`. Never raises for a failed run (a cancel, a deadline or a budget stop
+    still ends the build)."""
     from .verification_verdict import reraise_control
-    shots, sheets, missed = [], [], []
+    shots, sheets, missed, unshown = [], [], [], []
     pages: list[str] | None = None
     more = 0
-    for name in VIEWPORTS:
-        count = 1 if pages is None else len(pages)
+    for name in CAPTURE_VIEWS:
         index = 0
-        while index < min(count, MAX_FULL_PAGES):          # bounded: MAX_FULL_PAGES runs per viewport
+        while index < (1 if pages is None else min(len(pages), MAX_FULL_PAGES)):     # bounded: MAX_FULL_PAGES per viewport
+            if name == 'tablet' and pages is not None and len(pages) > 1 and (index or len(pages) > TABLET_PAGES):
+                break
+            most = max(layout[name][0] for layout in CAPTURE_LAYOUT.values())
+            part, parts = 0, 1
+            while part < min(parts, most):
+                part_key = {'part': part} if part else {}
+                label = f'visual-full-{name}-{index}' + (f'-{part}' if part else '')
+                extra: tuple = ()
+                while True:
+                    try:
+                        staged, argv = staged_script(repository, 'visual_full', FULL_SCRIPT, name, str(index), str(part), *extra)
+                        data, shot = parse_full(run(staged, argv, label, profile=BROWSER_PROFILE).get('stdout', ''))
+                        why = None if data is not None else 'no full-page report'
+                    except Exception as exc:
+                        reraise_control(exc)
+                        data, shot, why = None, None, f'{type(exc).__name__}: {exc}'[:200]
+                    if data is not None or part or extra:
+                        break
+                    extra = ('pictures',)        # the first run also measures and may run out of time: never lose the viewport
+                if data is None:
+                    missed.append({'viewport': name, 'index': index, **part_key, 'reason': why})
+                    part += 1
+                    continue
+                if extra:
+                    missed.append({'viewport': name, 'index': index, 'reason': 'not measured: the measuring run failed'})
+                if pages is None:
+                    pages = [str(p) for p in data['pages']]        # the site's pages as the first run found them
+                    more = int(data.get('more_pages') or 0) + max(0, len(pages) - MAX_FULL_PAGES)
+                if part == 0:
+                    parts = int(data.get('parts') or 1)
+                path = data.get('page')
+                if not shot or not path:
+                    missed.append({'viewport': name, 'index': index, **part_key, 'page': path,
+                                   'reason': data.get('error') or 'no sheet was returned'})
+                else:
+                    sheet = data.get('sheet') or {}
+                    entry = {'page': str(path), 'viewport': name, 'image': shot, 'cut': bool(sheet.get('cut')),
+                             'part': part, 'parts': parts, 'screens': sheet.get('screens'),
+                             'total_screens': sheet.get('total_screens')}
+                    if isinstance(data.get('measured'), dict):
+                        entry['measured'] = data['measured']
+                    shots.append(entry)
+                    sheets.append({'page': str(path), 'viewport': name, 'bytes': len(shot), **{k: sheet.get(k) for k in (
+                        'columns', 'column_px', 'page_px', 'quality', 'cut', 'screens', 'total_screens')},
+                        **({'measured': data['measured']} if isinstance(data.get('measured'), dict) else {})})
+                    if sheet.get('cut') and part == 0:
+                        unshown.append({'page': str(path), 'viewport': name, 'total_screens': sheet.get('total_screens')})
+                part += 1
+            index += 1
+    if pages is not None and len(pages) == 1:
+        # one picture of the whole page per viewport for brief_judge, whose two looks are paid for by picture
+        for name in ('desktop', 'mobile'):
             try:
-                staged, argv = staged_script(repository, 'visual_full', FULL_SCRIPT, name, str(index))
-                result = run(staged, argv, f'visual-full-{name}-{index}', profile=BROWSER_PROFILE)
-                data, shot = parse_full(result.get('stdout', ''))
-                why = None if data is not None else 'no full-page report'
+                staged, argv = staged_script(repository, 'visual_full', FULL_SCRIPT, name, '0', '0', 'overview')
+                data, shot = parse_full(run(staged, argv, f'visual-overview-{name}', profile=BROWSER_PROFILE).get('stdout', ''))
+                why = (data or {}).get('error') or 'no sheet was returned'
             except Exception as exc:
                 reraise_control(exc)
                 data, shot, why = None, None, f'{type(exc).__name__}: {exc}'[:200]
-            if data is None:
-                missed.append({'viewport': name, 'index': index, 'reason': why})
-                index += 1
+            if not shot or not (data or {}).get('page'):
+                missed.append({'viewport': name, 'index': 0, 'overview': True, 'reason': why})
                 continue
-            if pages is None:
-                pages = [str(p) for p in data['pages']]        # the site's pages as the first run found them
-                more = int(data.get('more_pages') or 0) + max(0, len(pages) - MAX_FULL_PAGES)
-                count = len(pages)
-            path = data.get('page')
-            if not shot or not path:
-                missed.append({'viewport': name, 'index': index, 'page': path,
-                               'reason': data.get('error') or 'no sheet was returned'})
-            else:
-                sheet = data.get('sheet') or {}
-                shots.append({'page': str(path), 'viewport': name, 'image': shot, 'cut': bool(sheet.get('cut'))})
-                sheets.append({'page': str(path), 'viewport': name, 'bytes': len(shot), **{k: sheet.get(k) for k in (
-                    'columns', 'column_px', 'page_px', 'quality', 'cut')}})
-            index += 1
+            shots.append({'page': str(data['page']), 'viewport': name, 'image': shot, 'overview': True,
+                          'cut': bool((data.get('sheet') or {}).get('cut'))})
     status = 'CAPTURED' if shots and not missed else ('PARTIAL' if shots else 'NOT_RUN')
-    return shots, {'status': status, 'pages': pages or [], 'more_pages': more, 'sheets': sheets, 'not_captured': missed}
+    out = {'status': status, 'pages': pages or [], 'more_pages': more, 'sheets': sheets, 'not_captured': missed}
+    if unshown:
+        out['screens_not_shown'] = unshown
+    if pages and len(pages) > TABLET_PAGES:
+        out['tablet'] = f'not captured: a site of more than {TABLET_PAGES} pages'
+    return shots, out
 
 
 # ---- motion: the page as a visitor who scrolls sees it (PR-1 of the visual plan, 2026-12-04) ---------------------------------
@@ -1251,6 +1650,7 @@ class VisualQAExecutor:
         self.full_page_review = True       # False on a game: OMNI_REVIEW_FULL_PAGE is for a site's pages, a game has one canvas
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
+        self.last_overview_shots = None    # a one-page site: the whole page in one picture per viewport (brief_judge)
         self.last_shots_repository = None  # ((path, sha256), ...) of what those pictures are of (brief_judge.web_files)
         self.last_visual: dict | None = None
         self.visual_rounds: list[dict] = []
@@ -1260,10 +1660,57 @@ class VisualQAExecutor:
         if not self.full_page_review:
             return None
         full, self.last_visual['full_page'] = full_page_shots(repository, run)
-        return full
+        self.last_overview_shots = [s for s in full if s.get('overview')] or None
+        return [s for s in full if not s.get('overview')]
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
+
+    def _claim_results(self, repository, run, asked) -> list[dict]:
+        full = (self.last_visual or {}).get('full_page') or {}
+        return verify_claims(repository, run, asked, full.get('pages'), full.get('more_pages') or 0) if asked else []
+
+    def _evidence(self, critic, review, repository, run, measured: dict) -> None:
+        """Measures each must_fix of this review in the browser before it may start a repair (verify_claims), and keeps
+        what a polish round is to be compared with. A critic with no evidence step (a test double) is left as it is."""
+        claims = getattr(critic, 'claims', None)
+        if not callable(claims) or getattr(critic, 'polish_rounds_used', 0):
+            return
+        asked = claims(review)
+        results = self._claim_results(repository, run, asked)
+        for r in results:
+            shot = r.pop('shot', None)
+            if shot and self.screenshot_sink is not None:
+                try:
+                    r['screenshot_key'] = self.screenshot_sink(f"claim-{r['n']}", shot)
+                except Exception as exc:  # evidence storage must not change the outcome
+                    r['screenshot_error'] = type(exc).__name__
+        critic.apply_evidence(review, results)
+        confirmed = [c for c in asked if any(r['n'] == c['n'] and r['state'] == 'confirmed' for r in results)]
+        if confirmed:
+            critic.polish_before = {'claims': confirmed, 'measured': measured, 'repository': _version(repository),
+                                    'review': review}
+
+    def _compare_polish(self, critic, repository, run, measured: dict) -> None:
+        """A version written by the polish round (or after it) against the one before it, in the same measurements and only
+        in what both runs measured: a (page, viewport) pair, a claim that could be checked. `polish_compare` names the
+        version it measured; the engine ships the older one only for that version, and only if the whole chain passes it."""
+        critic.polish_compare = None
+        before = getattr(critic, 'polish_before', None)
+        version = _version(repository)
+        if not before or not getattr(critic, 'polish_rounds_used', 0) or before['repository'] == version:
+            return
+        states = {r['n']: r['state'] for r in self._claim_results(repository, run, before['claims'])}
+        checked = [c for c in before['claims'] if states.get(c['n'], 'unverifiable') != 'unverifiable']
+        pairs = sorted(set(before['measured']) & set(measured))
+        still = sum(states[c['n']] == 'confirmed' for c in checked)
+        was = len(checked) + sum(before['measured'][k] for k in pairs)
+        now = still + sum(measured[k] for k in pairs)
+        out = {'repository': version, 'compared': bool(checked or pairs), 'before': was, 'after': now,
+               'still_confirmed': still, 'pairs': pairs,
+               'not_compared': sorted(set(before['measured']) ^ set(measured)), 'worse': now > was}
+        critic.polish_compare = out
+        self.last_visual['polish_compare'] = dict(out)
 
     def execute(self, *, repository, spec):
         report = self._inner.execute(repository=repository, spec=spec)
@@ -1365,6 +1812,7 @@ class VisualQAExecutor:
         from .brief_judge import web_files
         self.last_shots_repository = web_files(repository)
         self.last_full_shots = None
+        self.last_overview_shots = None
         blocking = [(v, f) for v, e in viewports.items() for f in e.get('findings', []) if f['kind'] in enforce]
         if status == 'NOT_RUN' and not blocking:       # T4: a viewport that was not inspected verified nothing
             self.last_visual = {'status': 'NOT_RUN', 'mode': 'enforce' if enforce else 'shadow', 'viewports': viewports}
@@ -1393,11 +1841,20 @@ class VisualQAExecutor:
                 self.last_full_shots = full
             critic = self.design_critic
             if critic is not None:
+                measured = _measured(viewports, full)
                 try:
+                    if getattr(critic, 'replaying', False):
+                        # the version from before the polish, checked again (autonomous_core): its review stands, no call
+                        self.last_visual['design_review'] = dict((critic.polish_before or {}).get('review') or {})
+                        return report
+                    self._compare_polish(critic, repository, run, measured)
                     review = critic.review(spec=spec, shots=shots, **({'full': full} if full else {}))
                     self.last_visual['design_review'] = review
+                    self._evidence(critic, review, repository, run, measured)
                     polish = critic.failures(review)
                 except Exception as exc:          # the critic never decides a build by crashing
+                    from .verification_verdict import reraise_control
+                    reraise_control(exc)          # ...but a cancel, a deadline or a budget stop ends it
                     self.last_visual['design_review'] = {'status': 'NOT_RUN', 'reason': type(exc).__name__}
                     polish = ()
                 if polish:
@@ -1407,6 +1864,23 @@ class VisualQAExecutor:
                                            'Fix the layout so it works on desktop (1440x900) and mobile (390x844).')
                          for v, f in blocking[:8])
         return ExecutionReport(False, failures, report.build_log)
+
+
+def _version(repository) -> str:
+    """The engine's fingerprint of a version."""
+    from .autonomous_core import AutonomousProductEngine
+    return AutonomousProductEngine._fingerprint(repository)
+
+
+def _measured(viewports: dict, full) -> dict:
+    """{'visual|<viewport>' | 'capture|<page>|<viewport>': defects} for what was measured WHOLE: a viewport visual QA ran,
+    a page whose every screen the capture measured. What is not here was not measured, never zero."""
+    out = {f'visual|{name}': len(e['findings']) for name, e in viewports.items() if 'findings' in e}
+    for s in full or ():
+        m = s.get('measured')
+        if m and m.get('screens_measured') == m.get('total_screens'):
+            out[f"capture|{s['page']}|{s['viewport']}"] = len(m.get('hidden_in_view') or ()) + len(m.get('broken_images') or ())
+    return out
 
 
 def _counts(findings) -> dict:
