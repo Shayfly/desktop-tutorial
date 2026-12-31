@@ -41,7 +41,10 @@ class DesignCriticTests(unittest.TestCase):
                                            'problem': 'הכפתור לא ירוק', 'fix': 'background:#2e7d32'},
                                           {'severity': 'suggestion', 'area': 'spacing', 'problem': 'p', 'fix': 'f'}]}
         c = DesignCritic(_Gw(must))
-        first = c.failures(c.review(spec=_Spec(), shots=SHOTS))
+        review = c.review(spec=_Spec(), shots=SHOTS)
+        # 2026-12-30: a must_fix counts once the browser measured it (tests/test_design_critic_scroll.py measures)
+        c.apply_evidence(review, [{'n': 0, 'state': 'confirmed', 'measured': 'no such element on the page'}])
+        first = c.failures(review)
         self.assertEqual(len(first), 1)
         self.assertEqual(first[0].acceptance_id, 'DESIGN')
         self.assertEqual(c.failures(c.review(spec=_Spec(), shots=SHOTS)), ())

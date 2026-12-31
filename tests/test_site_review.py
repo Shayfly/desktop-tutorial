@@ -134,13 +134,14 @@ class TheCapture(unittest.TestCase):
         self.assertTrue(report.passed)
         self.assertEqual(sandbox.calls, ['visual-desktop', 'visual-mobile',
                                          'visual-full-desktop-0', 'visual-full-desktop-1', 'visual-full-desktop-2',
+                                         'visual-full-tablet-0',          # 2026-12-30: a tablet, the home page of a site of pages
                                          'visual-full-mobile-0', 'visual-full-mobile-1', 'visual-full-mobile-2'])
         full = ex.last_visual['full_page']
         self.assertEqual((full['status'], full['pages'], full['not_captured']), ('CAPTURED', PAGES, []))
         self.assertEqual([(s['page'], s['viewport']) for s in full['sheets']],
-                         [(p, v) for v in ('desktop', 'mobile') for p in PAGES])
+                         [(p, 'desktop') for p in PAGES] + [('/', 'tablet')] + [(p, 'mobile') for p in PAGES])
         self.assertEqual([(s['page'], s['viewport'], s['image']) for s in ex.last_full_shots][0], ('/', 'desktop', b'sheet-desktop-0'))
-        self.assertEqual(len(critic.seen[0]['full']), 6)
+        self.assertEqual(len(critic.seen[0]['full']), 7)
 
     def test_the_runs_are_bounded_and_the_pages_past_the_bound_are_counted(self):
         many = ['/'] + [f'/p{i}.html' for i in range(9)]
@@ -166,7 +167,7 @@ class TheCapture(unittest.TestCase):
                          [{'viewport': 'desktop', 'index': 1, 'reason': 'RuntimeError: sandbox lost'},
                           {'viewport': 'mobile', 'index': 2, 'page': '/about.html',
                            'reason': 'the sheet is larger than the sandbox returns at the lowest quality'}])
-        self.assertEqual(len(ex.last_full_shots), 4)
+        self.assertEqual(len(ex.last_full_shots), 5)
 
     def test_a_cancel_or_a_deadline_still_ends_the_build(self):
         from omni_prod.verification_verdict import control_exceptions
@@ -259,11 +260,14 @@ class TheScript(unittest.TestCase):
     def test_the_sandbox_script_compiles_and_imports_nothing_of_the_platform(self):
         compile(VQ.FULL_SCRIPT, 'visual_full', 'exec')
         self.assertNotIn('omni_prod', VQ.FULL_SCRIPT)
-        self.assertIn(f'MAX_PAGES, SHEET_W, SHEET_H, LIMIT = {VQ.MAX_FULL_PAGES}, {VQ.SHEET_W}, {VQ.SHEET_H}, {VQ.SHOT_LIMIT}',
-                      VQ.FULL_SCRIPT)
+        self.assertIn(f'MAX_PAGES, LIMIT, LAYOUT, TABLET_PAGES = {VQ.MAX_FULL_PAGES}, {VQ.SHOT_LIMIT}, {VQ.CAPTURE_LAYOUT!r}, '
+                      f'{VQ.TABLET_PAGES}', VQ.FULL_SCRIPT)
         self.assertLess(VQ.SHOT_LIMIT * 1.0, 100000 - 2000)            # one sheet and its report fit the sandbox's 100,000
-        # the page is photographed with reduced motion: sections that appear on scroll are in the picture, not hidden
-        self.assertIn('reduced_motion="reduce"', VQ.FULL_SCRIPT)
+        # 2026-12-30: the page is photographed screen by screen as a visitor sees it (scrolled, waited for), never as one
+        # full_page shot with motion off: that shot held empty sections wherever a site reveals them on scroll
+        self.assertNotIn('full_page=True', VQ.FULL_SCRIPT)
+        self.assertNotIn('reduced_motion', VQ.FULL_SCRIPT)
+        self.assertIn('ready(page, vh)', VQ.FULL_SCRIPT)
 
     def test_a_report_that_is_not_the_scripts_is_no_report(self):
         self.assertEqual(VQ.parse_full('OMNI_VISUAL_FULL {"pages": "x"}'), (None, None))
