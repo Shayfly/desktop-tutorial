@@ -312,6 +312,15 @@ jobs:
           NC_SCOPE=declared python scripts/run_negative_controls.py site_probe_behaviour || e=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py site_retry_unknown || f=$?
           exit $(( a | b | c | d | e | f ))
+      # the contact form's script (#1086): a step of its own, so the step above keeps its margin under 30 minutes
+      - name: Negative controls (browser, form script)
+        if: always()
+        timeout-minutes: 15
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py site_form_script
 
   # site-crew PR 3 (2026-12-12): tests/test_site_crew_facts_browser.py opens the crew's page (real build, stub developer
   # stylesheet) in Chromium at 1440 and 390 px and asks that every fact stays visible. A job of its own, as hero-overlay is.
