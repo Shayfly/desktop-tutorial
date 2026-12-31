@@ -180,20 +180,26 @@
     a.land = function (target, p) {
       p = p || {}; options(p, ['word', 'reach', 'low', 'high', 'push', 'stun', 'down', 'out', 'speed', 'lift', 'sound', 'burst', 'hitstop', 'shake'], 'land');
       if (landsAt !== g.time || !landWord) no('land is asked on the step of ev.contact, after update: never at the press, never later');
+      // every option is checked before anything happens: a wrong one never leaves half a blow behind
+      ['push', 'stun', 'speed', 'lift', 'hitstop', 'shake'].forEach(function (k) { if (p[k] !== undefined) number(p[k], 'land ' + k, 0); });
+      if (p.sound !== undefined && p.sound !== false && typeof p.sound !== 'string') no('land: sound is the name of a sound, or false');
+      if (p.burst !== undefined && (!p.burst || typeof p.burst !== 'object')) no('land: burst is the options of g.burst');
+      if (landedOn.indexOf(target) >= 0) no('land: this blow already landed on this target in this step');
       var q = { word: p.word || landWord }; ['reach', 'low', 'high'].forEach(function (k) { if (p[k] !== undefined) q[k] = p[k]; });
       var r = a.hits(target, q); if (!r) return null;
+      landedOn.push(target);
       var ball = target && typeof target.body !== 'function' && target.r !== undefined, landed = true;
       if (r.blocked) landed = false;
-      else if (ball) { var sp = number(p.speed === undefined ? 600 : p.speed, 'speed', 0), up = number(p.lift === undefined ? 200 : p.lift, 'lift', 0);
+      else if (ball) { var sp = p.speed === undefined ? 600 : p.speed, up = p.lift === undefined ? 200 : p.lift;
         if (C.above) { target.vx = a.dir.x * sp; target.vy = a.dir.y * sp; } else { target.vx = a.face * sp; target.vy = -up; } }
       else if (typeof target.hurt === 'function') landed = target.hurt({ dir: a.face, push: p.push === undefined ? PUSH : p.push, stun: p.stun, down: !!p.down, out: !!p.out }) !== false;
-      if (!r.blocked && !landed) return { x: r.x, y: r.y, blocked: false, landed: false };          // he is on the ground: nothing hit him, so nothing is heard or seen
+      if (!r.blocked && !landed) return { x: r.x, y: r.y, blocked: false, landed: false };          // a target of the game's own whose hurt said no: nothing is heard or seen
       var snd = p.sound === undefined ? (r.blocked ? 'land' : ball ? 'kick' : 'hit') : p.sound;
       if (snd) g.sound.play(snd);
       g.burst(r.x, r.y, Object.assign(r.blocked ? { n: 6, speed: 120 } : { n: 14 }, p.burst || {}));
-      if (!r.blocked) { g.hitstop(p.hitstop === undefined ? 70 : number(p.hitstop, 'hitstop', 0)); g.shake(p.shake === undefined ? 0.2 : number(p.shake, 'shake', 0)); }
+      if (!r.blocked) { var stop = p.hitstop === undefined ? 70 : p.hitstop; if (stop > 0) g.hitstop(stop); g.shake(p.shake === undefined ? 0.2 : p.shake); }          // g.hitstop(0) would be its default of 60 ms
       return { x: r.x, y: r.y, blocked: r.blocked, landed: landed }; };
-    var landsAt = -1, landWord = null;
+    var landsAt = -1, landWord = null, landedOn = [];
 
     // once in every update, after go, act, hold and lookAt: moves him and says what happened in this step: { began, contact, ended }, each a word or null. contact: the arm or the foot is there NOW
     a.update = function (dt) {
@@ -224,7 +230,7 @@
       else if ((still += dt) >= STILL) gait = 'idle';
       if (!a.air && !(a.lift > 0)) airSince = null; else if (airSince === null) airSince = g.time - 1e-6;
       a.state = act ? act.kind : held ? held.word : airSince !== null ? 'jump' : gait; a.busy = !!act;
-      if (ev.contact) { landsAt = g.time; landWord = ev.contact; }          // land() is asked on this step only
+      if (ev.contact) { landsAt = g.time; landWord = ev.contact; landedOn = []; }          // land() is asked on this step only
       if (held) held.now = false; goX = goY = 0; fast = went = looked = false; return ev; };
 
     // the motion he is in: { state, since } for g.poseRole and g.drawSprite. A motion that goes round has no `since`: its frame is the game clock's

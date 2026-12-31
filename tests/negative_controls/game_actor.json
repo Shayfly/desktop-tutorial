@@ -5,6 +5,58 @@
  ],
  "controls": [
   {
+   "id": "GA-L3",
+   "what": "the plan's 5\u05d2, review of #1088: land pushes the one it hits toward the striker",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "target.hurt({ dir: a.face, push:",
+     "new": "target.hurt({ dir: -a.face, push:"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first"],
+   "expect_failed": ["test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first"]
+  },
+  {
+   "id": "GA-L4",
+   "what": "the plan's 5\u05d2, review of #1088: hitstop 0 still stops the game for the kit's 60 ms",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (stop > 0) g.hitstop(stop);",
+     "new": "g.hitstop(stop);"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first"],
+   "expect_failed": ["test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first"]
+  },
+  {
+   "id": "GA-L5",
+   "what": "the plan's 5\u05d2, review of #1088: seen from above, a kicked ball goes the way he faces, not the way he runs",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (C.above) { target.vx = a.dir.x * sp; target.vy = a.dir.y * sp; }",
+     "new": "if (C.above) { target.vx = a.face * sp; target.vy = 0; }"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_seen_from_above_a_kicked_ball_goes_the_way_he_runs"],
+   "expect_failed": ["test_seen_from_above_a_kicked_ball_goes_the_way_he_runs"]
+  },
+  {
+   "id": "GA-L6",
+   "what": "the plan's 5\u05d2, review of #1088: the same blow lands twice on the same target in one step",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (landedOn.indexOf(target) >= 0) no(",
+     "new": "if (false) no("
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first"],
+   "expect_failed": ["test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first"]
+  },
+  {
    "id": "GA-L1",
    "what": "the plan's 5\u05d2: land no longer checks that it is the step of ev.contact, so a game can play the blow at the press",
    "mutations": [

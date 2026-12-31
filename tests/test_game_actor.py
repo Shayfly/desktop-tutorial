@@ -413,3 +413,20 @@ class ABlowLandsInOneStepOrNotAtAll(unittest.TestCase):
         part = PR.API[PR.API.index('CHARACTERS THAT MOVE AND FIGHT'):PR.API.index("THE CUSTOMER'S OWN PICTURES")]
         self.assertIn('var r = ev.contact && s.p.land(s.r);', part)
         self.assertIn('Never call it outside the step of ev.contact', part)
+
+    def test_land_passes_on_the_push_the_fall_and_the_options_and_checks_them_first(self):
+        """The review of #1088: the way of the push, a fall, hitstop 0, the burst and the sound reach the kit; a wrong option is an error before anything happens; the same target twice is an error."""
+        r = node(self.SETUP + """let seen = null; const orig = b.hurt; b.hurt = q => { seen = q; return orig(q); };
+          strike('punch', null, { down: true, push: 120, hitstop: 0, burst: { n: 3 }, sound: 'coin' }); out.hurt = seen; out.log = log.map(e => e.slice(0, 2).concat(e[0] === 'burst' ? [e[3]] : []));
+          b.place(380, 500, -1); for (let i = 0; i < 120; i++) { step(g, a); b.update(1 / 60); } log.length = 0; const blows = b.blows; let bad = null, twice = null; a.act('punch');
+          for (let i = 0; i < 40; i++) { const ev = step(g, a); b.update(1 / 60); if (ev.contact) { try { a.land(b, { hitstop: 'x' }); } catch (e) { bad = /hitstop/.test(e.message); } a.land(b); try { a.land(b); } catch (e) { twice = /already/.test(e.message); } } }
+          out.bad = [bad, twice, b.blows - blows, log.filter(e => e[0] === 'sound').length];""")
+        self.assertEqual(r['hurt'], {'dir': 1, 'push': 120, 'down': True, 'out': False})
+        self.assertEqual(r['log'], [['sound', 'coin'], ['burst', 350, 3], ['shake', 0.2]])          # hitstop 0: no stop
+        self.assertEqual(r['bad'], [True, True, 1, 1])          # the wrong option did nothing; the second land on him in that step did nothing
+
+    def test_seen_from_above_a_kicked_ball_goes_the_way_he_runs(self):
+        r = node("""const g = world(M), log = []; g.sound = { play: n => log.push(n) }; g.burst = () => {}; g.hitstop = () => {}; g.shake = () => {};
+          const a = A(g, 'hero', { x: 0, y: 0, tall: 80, sport: true, above: true }); a.place(0, 0); step(g, a, p => p.go(0, 1)); a.x = a.y = 0; const ball = { x: 0, y: 20, r: 6, vx: 0, vy: 0 };
+          a.act('kick'); for (let i = 0; i < 40; i++) { const ev = step(g, a); if (ev.contact) out.r = a.land(ball, { speed: 500 }); } out.v = [Math.round(ball.vx), Math.round(ball.vy)]; out.log = log;""")
+        self.assertEqual((r['v'], r['log'], r['r']['landed']), ([0, 500], ['kick'], True))
