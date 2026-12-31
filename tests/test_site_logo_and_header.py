@@ -16,7 +16,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from omni_prod import discovery as d
-from omni_prod.autonomous_core import ExecutionReport
 from omni_prod import logo_picker as LP
 from omni_prod import visual_qa as VQ
 from omni_prod.site_content import facts as Fx
@@ -24,6 +23,7 @@ from omni_prod.site_content import full_page as FP
 from omni_prod.pricing import OWNER_ACCOUNT_ID
 from tests import intake_lead_cases as H
 from tests import test_site_full_page as F
+from tests.sandbox_double import PassedInner, printed
 from tests.test_intake_explicit_brief import converse
 from tests.test_site_content_engine import use_a_free_port
 
@@ -59,17 +59,6 @@ class TheNameTheLogoNeeds(unittest.TestCase):
         own = d.start('אתר לפילאטיס. שם העסק: נוגה. טלפון 050-1234567')
         d.note_customer_texts(own, ['שם העסק: אחר'])
         self.assertEqual(LP.business_name(own), 'נוגה')
-
-
-class Transport:
-    def __init__(self, stdout):
-        self.stdout = stdout
-
-    def execute(self, **kwargs):                       # everything before the visual stage passed
-        return ExecutionReport(True, (), 'threshold passed')
-
-    def _run(self, repository, argv, label, profile=None):
-        return {'returncode': 0, 'stdout': self.stdout, 'stderr': ''}
 
 
 class TheWriterIsTold(unittest.TestCase):
@@ -174,7 +163,7 @@ class NothingPaintsOverTheTopBar(unittest.TestCase):
         report = {'findings': [{'kind': 'header_covered', 'at': 'header', 'detail': 'p is painted over'}], 'float_scan': {'status': 'OK'}}
 
         def blocked(extra):
-            stage = VQ.VisualQAExecutor(Transport(stdout='OMNI_VISUAL_QA ' + json.dumps(report)))
+            stage = VQ.VisualQAExecutor(PassedInner(printed('OMNI_VISUAL_QA ' + json.dumps(report))))
             stage.extra_enforce = extra
             out = stage.execute(repository={'app.py': 'x'}, spec={})
             return any('p is painted over' in f'{f}' for f in out.failures)
@@ -256,18 +245,12 @@ class NoEmblemBesideTheName(unittest.TestCase):
         self.assertEqual(findings(page), [])
         self.assertTrue(findings(drawn))
         heart = page[:at] + '<div><span>קפה</span> <span>❤</span> <span>נוגה</span></div>' + page[at:]
-        sent: dict = {}
-
-        class Chain:                                   # the gate's own call: what it stages for the sandbox
-            def _run(self, repository, argv, label, profile=None):
-                from omni_prod.sandbox_request_policy import validate_command
-                sent.update(repository=repository, argv=argv)
-                validate_command(argv, build_id='b1', profile=profile)           # the real policy of the sandbox
-                return {'stdout': ''}
-        gate = FP.FullPageGate(Chain(), {'prompt': 'שם העסק: קפה ❤ נוגה.'}, {})
+        sandbox = PassedInner(printed(''))             # the gate's own call, through the real request policy of the sandbox
+        gate = FP.FullPageGate(sandbox, {'prompt': 'שם העסק: קפה ❤ נוגה.'}, {})
         gate.tried({'public/index.html': heart}, heart, type('R', (), {'passed': False})())
-        self.assertEqual(sent['repository'][FP.DECLARED_NAME], 'קפה ❤ נוגה')
-        self.assertEqual(findings(heart, **{FP.DECLARED_NAME: sent['repository'][FP.DECLARED_NAME]}), [])
+        staged = sandbox.requests[0]['repository']
+        self.assertEqual(staged[FP.DECLARED_NAME], 'קפה ❤ נוגה')
+        self.assertEqual(findings(heart, **{FP.DECLARED_NAME: staged[FP.DECLARED_NAME]}), [])
         self.assertTrue(findings(heart))
 
 
