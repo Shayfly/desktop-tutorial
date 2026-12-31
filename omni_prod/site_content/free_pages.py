@@ -85,7 +85,60 @@ def plan_pages(text: str, kind: str, count: int | None) -> tuple[tuple, str]:
     return tuple((p, PAGES[p][1], PAGES[p][0]) for p in order), ''
 
 
-def applied(found, prompt: str):
+LINE_PREFIX = 'Free design pages v1: '           # the approved page list, in the approved block (S5)
+
+
+def stated_count(text: str, evidence: str) -> int:
+    """The largest number of pages the customer wrote, 0 for none: the reading's quote, and a number attached to the site in
+    his own words. Every number word of section_library.site_plan, not only up to six."""
+    from ..section_library import site_plan as SP
+    words = {**SP._NUMBER_WORDS, 'eleven': 11, 'twelve': 12, 'עשרים': 20}
+    number = r'(\d{1,3}|' + '|'.join(sorted(words, key=len, reverse=True)) + r')'
+    counted = SP._counted_site((text or '').lower()) or ''
+    found = [0]
+    for said in ((evidence or '').lower(), counted):
+        for m in re.finditer(r'(?<!\d)' + number + r'[\s-]+(?:עמודים|עמודי|דפים|pages?(?![a-z]))', said):
+            found.append(int(m.group(1)) if m.group(1).isdigit() else words[m.group(1)])
+        for m in re.finditer(number + r'[\s-]+pages?[\s-]+(?:web[\s-]?)?site', said):
+            found.append(int(m.group(1)) if m.group(1).isdigit() else words[m.group(1)])
+    return max(found)
+
+
+def approved_line(prompt: str) -> str:
+    """The line the API host writes into the approved block: the pages the card named. '' with the flag off or for a request
+    that is no free design site of several pages."""
+    if mode() != 'owner':
+        return ''
+    pages = pages_of_prompt(prompt)
+    return LINE_PREFIX + json.dumps([p[0] for p in pages]) if pages else ''
+
+
+def approved_pages(prompt: str) -> list | None:
+    """The page ids the approved block carries, None when it carries none; a line that cannot be read raises."""
+    from ..semantic_capabilities import _approved_block
+    lines = [x for x in (_approved_block(prompt) or '').splitlines() if x.startswith(LINE_PREFIX)]
+    if not lines:
+        return None
+    try:
+        ids = json.loads(lines[-1][len(LINE_PREFIX):])
+    except ValueError as exc:
+        raise R.SiteRenderDefect('the approved page list cannot be read') from exc
+    if not isinstance(ids, list) or not ids or any(i not in PAGES for i in ids):
+        raise R.SiteRenderDefect('the approved page list cannot be read')
+    return ids
+
+
+def require_same_pages(found, prompt: str) -> None:
+    """The builder builds the page list the card named, or nothing: the flag on one host only, or a list that reads differently
+    here, stops the build before anything is bought."""
+    from .reading import SiteRequestNotRead
+    approved, built = approved_pages(prompt), [p[0] for p in found.free_pages] or None
+    if approved != built:
+        raise SiteRequestNotRead(f'the approved pages {approved} are not the pages this builder would build {built}: '
+                                 f'{FLAG} is not the same on the API host and on the builder')
+
+
+def applied(found, prompt: str, evidence: str = ''):
     """The reading's plan (reading.Plan) with the pages of a free design site, or as it was: only a request of several pages
     that is no catalogue and gave no outline of its own."""
     from .. import page_outline as PO
@@ -97,16 +150,50 @@ def applied(found, prompt: str):
     if PO.outline(prompt):                       # the customer's own outline is written as one page or by the library
         return replace(found, pages_refused=OWN_OUTLINE)
     palette = table_contract(prompt)[2]
-    pages, why = plan_pages(Fx.customer_text(prompt), SP.DATA['palettes'].get(palette, 'office'), found.page_count)
+    text = Fx.customer_text(prompt)
+    stated = stated_count(text, evidence)
+    count = max(found.page_count or 0, stated) or None
+    pages, why = plan_pages(text, SP.DATA['palettes'].get(palette, 'office'), count)
     if why:
-        return replace(found, pages_refused=why)
-    return replace(found, mechanism='free_page', free_pages=pages, page_count=len(pages))
+        return replace(found, pages_refused=why, page_count=count)
+    named = SP._named_pages(text.lower())
+    added = tuple(label for pid, _, label in pages if pid != 'home' and pid not in named)
+    hebrew = {}
+    for word, pid in SP._PAGE_NAMES_HE.items():
+        hebrew.setdefault(pid, word)
+    dropped = tuple(sorted(hebrew.get(pid, pid) for pid in named - set(PAGES) - {'home'}))
+    return replace(found, mechanism='free_page', free_pages=pages, page_count=len(pages), pages_added=added,
+                   pages_dropped=dropped)
 
 
 def pages_of_prompt(prompt: str) -> tuple:
     from . import reading
     found = reading.plan_of_prompt(prompt)
     return found.free_pages if found is not None else ()
+
+
+def legal_text(repository: dict, canon: dict) -> str:
+    """What the legal page is written from: every page. legal.collects reads the first form it finds, so when several pages
+    hold forms their fields are put first as one."""
+    html = whole(repository, canon)
+    bodies = LEGAL._FORM.findall(html)
+    return f'<form data-wa="">{"".join(bodies)}</form>\n{html}' if len(bodies) > 1 else html
+
+
+def hinted(canon: dict, failures: tuple) -> tuple:
+    """Each failure names the file its finding is about; the shared parts are edited in index.html."""
+    out = []
+    for failure in failures:
+        found = re.match(r'([a-z]+\.html):', failure.message)
+        name = found.group(1) if found and found.group(1) in files_of(canon['pages']) else None
+        if name is None:
+            hint = 'change the page under public/ that holds what the finding names'
+        elif 'is not the home page' in failure.message:
+            hint = 'change public/index.html'
+        else:
+            hint = f'change public/{name}'
+        out.append(replace(failure, evidence=hint))
+    return tuple(out)
 
 
 def files_of(pages) -> list[str]:
@@ -289,7 +376,7 @@ def finish(out: dict, state, contract: dict) -> None:
         content = {'name': name, 'title': name, 'description': name, 'direction': state.route.direction,
                    'year': state.route.year}
         try:                                      # what the site collects is read from every page, not the home page's alone
-            out.update(LEGAL.files(state.domain, content, whole(out, canon), contract, script=state.route.script))
+            out.update(LEGAL.files(state.domain, content, legal_text(out, canon), contract, script=state.route.script))
         except (KeyError, ValueError, TypeError) as exc:
             state.record['legal_error'] = f'{type(exc).__name__}: {exc}'[:300]
     manifest = json.loads(out['.omni/project.json'])
@@ -549,28 +636,39 @@ def director_payload(payload: dict, pages) -> dict:
 # 30,000 tokens) and writes about 16,000; high adds a second writing, one repair (40,000 in, 8,000 out) and three reviewer looks
 # instead of one (12,000 in, 3,000 out each); pictures: none low (the plan stays 20 to 30 per site), three more 2K pictures high.
 _WRITE, _REPAIR, _LOOK = (30_000, 16_000), (40_000, 8_000), (12_000, 3_000)
-_MODEL, _IMAGE_MODEL = 'claude-sonnet-5-6', 'gemini-nano-banana-2.1'
 _PICTURE_2K = Decimal('0.0504')          # intelligence/prices.py, the note of the image model's row ("2K $0.0504")
 _EXTRA_PICTURES = 3
 EXTRA_MINUTES = (3, 6)                   # per page, an estimate: one writing call, two browser widths, the reviewer
 
 
+def routed_models() -> dict:
+    """The models the owner's routing uses for a page (stage_routing.MEASUREMENT_PLAN): who writes it, who repairs it and who
+    looks at its pictures."""
+    from ..stage_routing import MEASUREMENT_PLAN as plan
+    names = {'write': plan['codegen'].first[0], 'repair': plan['repair'].after[0], 'look': plan['review'].image_models[0]}
+    return {role: name.removeprefix('anthropic-') for role, name in names.items()}
+
+
 def extra_page_usd() -> tuple[Decimal, Decimal]:
     """(low, high) model and picture dollars of one extra page, from the price rows in the code. A missing price raises."""
     from ..intelligence import prices
-    row = prices.price_at(_MODEL)
-    if row is None or row.input_per_million is None or row.output_per_million is None:
-        raise ValueError(f'no price for {_MODEL}: a site\'s estimate is never a guess of zero')
+    rows = {}
+    for role, model in routed_models().items():
+        row = prices.price_at(model)
+        if row is None or row.input_per_million is None or row.output_per_million is None:
+            raise ValueError(f'no price for {model}: a site\'s estimate is never a guess of zero')
+        rows[role] = row
 
-    def call(tokens):
-        return (tokens[0] * row.input_per_million + tokens[1] * row.output_per_million) / Decimal(1_000_000)
-    low = call(_WRITE) + call(_LOOK)
-    high = 2 * call(_WRITE) + call(_REPAIR) + 3 * call(_LOOK) + _EXTRA_PICTURES * _PICTURE_2K
+    def call(role, tokens):
+        return (tokens[0] * rows[role].input_per_million + tokens[1] * rows[role].output_per_million) / Decimal(1_000_000)
+    low = call('write', _WRITE) + call('look', _LOOK)
+    high = 2 * call('write', _WRITE) + call('repair', _REPAIR) + 3 * call('look', _LOOK) + _EXTRA_PICTURES * _PICTURE_2K
     return low, high
 
 
 def estimate_line(pages, lang: str) -> str:
-    """The page list and the whole site's expected dollars and minutes, said as an estimate (estimate.line_for)."""
+    """The one estimate line of a site of several pages (estimate.line_for): its pages, the whole site's expected dollars and
+    minutes, and, until builds are measured, the limits that stop a build."""
     from . import estimate as E
     lg = lang if lang in ('he', 'ar') else 'en'
     low, high = extra_page_usd()
@@ -583,5 +681,11 @@ def estimate_line(pages, lang: str) -> str:
                   'extra page is {e} to {f} dollars. An estimate from the prices in the code, not a measurement.',
             'ar': 'الموقع: {n} صفحات ({names}). تقدير للموقع كله: {a} إلى {b} دولار و{c} إلى {d} دقيقة؛ كل صفحة إضافية {e} إلى '
                   '{f} دولار. هذا تقدير من الأسعار في الكود وليس قياسا.'}
-    return text[lg].format(n=len(pages), names=', '.join(label for _, _, label in pages), a=E._usd(usd[0]), b=E._usd(usd[1]),
+    said = text[lg].format(n=len(pages), names=', '.join(label for _, _, label in pages), a=E._usd(usd[0]), b=E._usd(usd[1]),
                            c=minutes[0], d=minutes[1], e=E._usd(low), f=E._usd(high))
+    found = E.estimate()
+    if found['basis'] != 'caps':
+        return said
+    limit = {'he': 'גבול עליון שעוצר בנייה: {u} דולר ו-{m} דקות.', 'en': 'Upper limit that stops a build: {u} dollars and {m} minutes.',
+             'ar': 'الحد الأعلى الذي يوقف البناء: {u} دولار و{m} دقيقة.'}
+    return said + ' ' + limit[lg].format(u=E._usd(found['usd'][1]), m=found['minutes'][1])

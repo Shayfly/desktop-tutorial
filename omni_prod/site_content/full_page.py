@@ -1226,6 +1226,9 @@ class FullPageGate:
         _LOG.warning('SITE_FULL_PAGE_GATE findings=%s first=%s', len(findings), findings[0][:200])
         failures = tuple(AcceptanceFailure(GATE_ID, f, 'change public/index.html') for f in findings[:MAX_FINDINGS])
         failures += tuple(AcceptanceFailure(GATE_ID, w, 'change public/index.html') for w in getattr(self, 'weak', [])[:2])
+        if self.canon.get('pages'):
+            from . import free_pages
+            failures = free_pages.hinted(self.canon, failures)
         return replace(report, passed=False, failures=tuple(report.failures) + failures)
 
 
@@ -1520,6 +1523,9 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
         ids = [a.id for a in spec.acceptance] if spec is not None else facts['acceptance_ids']
         plan = json.loads(json.dumps(manifest))
         now = candidate.get(R.PAGE)
+        if canon.get('pages') and isinstance(now, str):          # the record, the facts and the legal page are the whole site's
+            from . import free_pages
+            now = free_pages.whole(candidate, canon)
         if stored_site and isinstance(now, str):
             brief = (stored_site.get('design') or {}).get('brief')
             named = [s['id'] for s in brief_sections(brief)] or [a['id'] for t, a in parse(now).tags
@@ -1538,6 +1544,9 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
             entry['acceptance_ids'] = ids
         files['.omni/project.json'] = json.dumps(plan, ensure_ascii=False, indent=1) + '\n'
         page = candidate.get(R.PAGE) if isinstance(candidate.get(R.PAGE), str) else ''
+        if canon.get('pages') and page:
+            from . import free_pages
+            page = free_pages.legal_text(candidate, canon)
         shown = ' '.join(' '.join(parse(page).visible).split())
         spans = _changed_facts(facts['spans'], scope, extra, shown)
         files[R.FACTS_JSON] = json.dumps({**facts, 'spans': spans, 'acceptance_ids': ids}, ensure_ascii=False, indent=1,

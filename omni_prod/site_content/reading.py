@@ -96,6 +96,8 @@ class Plan:
     # several pages is not one. Both empty with the flag off.
     free_pages: tuple = ()
     pages_refused: str = ''
+    pages_added: tuple = ()             # labels of the pages the platform chose (the customer named none of them)
+    pages_dropped: tuple = ()           # page names he wrote that are no page of a free design site
 
     def to_dict(self) -> dict:
         return {'mechanism': self.mechanism, 'pages': self.pages, 'page_count': self.page_count, 'catalogue': self.catalogue,
@@ -180,7 +182,8 @@ def plan_of_prompt(prompt: str) -> Plan | None:
     if found.mechanism == LIBRARY and found.pages == 'several':
         from . import free_pages
         if free_pages.mode() == 'owner':
-            return free_pages.applied(found, prompt)
+            return free_pages.applied(found, prompt, next((d.get('evidence') or '' for d in decisions
+                                                           if d.get('key') == 'site.pages.several'), ''))
     return found
 
 
@@ -254,6 +257,12 @@ _PAGES_REFUSED = {
                     'You gave your own page outline, so a site of several pages is not built with free design.',
                     'كتبتم هيكلا خاصا للصفحة، لذلك لا يُبنى موقع متعدد الصفحات بالتصميم الحر.'),
 }
+_PAGES_ONLY = ('האתר ייבנה עם העמודים האלה בלבד: {names}. ביקשתם עמוד אחר? הוא לא ברשימה, כתבו לי לפני האישור.',
+               'The site is built with these pages only: {names}. A page you asked for that is not listed will not be built: tell '
+               'me before you approve.',
+               'يُبنى الموقع بهذه الصفحات فقط: {names}. طلبتم صفحة أخرى؟ ليست في القائمة، اكتبوا لي قبل الموافقة.')
+_PAGES_ADDED = ('את העמודים האלה בחרנו אנחנו: {names}.', 'We chose these pages: {names}.', 'هذه الصفحات اخترناها نحن: {names}.')
+_PAGES_DROPPED = ('לא ייבנו כעמוד: {names}.', 'Not built as a page: {names}.', 'لن تُبنى كصفحة: {names}.')
 _UNCONFIRMED = {'he': 'עדיין לא אושר שהאתר לא שומר פרטים של מבקרים, ולכן הוא ייבנה בדרך הקיימת ולא בעיצוב החופשי.',
                 'en': "It is not confirmed that the site keeps no visitors' details, so it is built the existing way and not with "
                       'free design.',
@@ -344,6 +353,12 @@ def notes(found: Plan, lang: str) -> list[str]:
     out = []
     if found.pages_refused:
         out.append(_PAGES_REFUSED[found.pages_refused][at])
+    if found.free_pages:            # never silently: a page he asked for by another name is not on the list
+        out.append(_PAGES_ONLY[at].format(names=', '.join(label for _, _, label in found.free_pages)))
+        if found.pages_added:
+            out.append(_PAGES_ADDED[at].format(names=', '.join(found.pages_added)))
+        if found.pages_dropped:
+            out.append(_PAGES_DROPPED[at].format(names=', '.join(found.pages_dropped)))
     named = (['several'] if found.pages == 'several' else []) + (['catalogue'] if found.catalogue else []) \
         + [f for f in found.features if f in _NAMED]
     if found.mechanism != FREE_PAGE:

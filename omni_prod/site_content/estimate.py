@@ -112,9 +112,9 @@ def line_for(brief, account_id, lang: str) -> str | None:
     found = reading.plan_of_brief(brief)
     if found is None or found.mechanism != reading.FREE_PAGE:
         return None
-    if found.free_pages:            # a site of several pages: its own list and figures, then the limits that stop a build
+    if found.free_pages:            # a site of several pages: one line of its own, never beside the one-page figures
         from . import free_pages
-        return free_pages.estimate_line(found.free_pages, lang) + ' ' + line(estimate(), lang)
+        return free_pages.estimate_line(found.free_pages, lang)
     return line(estimate(), lang)
 
 

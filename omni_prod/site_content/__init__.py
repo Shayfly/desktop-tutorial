@@ -518,8 +518,9 @@ def _read_plan(prompt: str, request):
 def _decide_read(found, prompt: str, request, *, plan_governed: bool, year: str | None) -> Route:
     """The mechanism of a request the approved reading describes (docs/design/site-engine.md section 3). Never a silent move:
     a reading with no engine to build it is refused before any paid call, and a free page is never built by the library."""
-    from . import reading
+    from . import free_pages, reading
     account = _account(request)
+    free_pages.require_same_pages(found, prompt)         # before anything is bought: the card's page list, or a refusal
     missing = [f'{flag}=owner' for flag, value in ((FULL_PAGE_FLAG, full_page_mode()), (CREW_FLAG, crew_mode()),
                                                    (CREW_CODE_FLAG, crew_code_mode()),
                                                    (CREW_CODE_REVIEW_FLAG, crew_code_review_mode())) if value != 'owner']

@@ -59,12 +59,28 @@ class WhichRequestsBecomeAFreeSiteOfPages(unittest.TestCase):
         self.assertEqual(found.mechanism, SR.FREE_PAGE)
         self.assertEqual([p[0] for p in found.free_pages], ['home', 'services', 'contact'])
         self.assertIn('3 עמודים (בית · שירותים · צור קשר)', line)
-        self.assertEqual(notes, [])
+        self.assertEqual(len(notes), 2)                              # the list is all there is, and who chose it
 
     def test_more_than_five_pages_is_said_on_the_card_and_not_built_free(self):
         found, _, notes = read('אני רוצה אתר של 9 עמודים.')
         self.assertEqual((found.mechanism, found.free_pages, found.pages_refused), (SR.LIBRARY, (), FPS.TOO_MANY))
         self.assertIn('עד 5 עמודים', notes[0])
+
+    def test_a_number_written_in_words_or_past_the_bound_is_never_cut_down_quietly(self):
+        for sentence in ('אני רוצה אתר של 7 עמודים.', 'אני רוצה אתר של שבעה עמודים.', 'אני רוצה אתר של עשרה עמודים.',
+                         'I want a seven-page website.'):
+            found, _, notes = read(sentence)
+            self.assertEqual((found.free_pages, found.pages_refused), ((), FPS.TOO_MANY), sentence)
+            self.assertIn('עד 5 עמודים', notes[0], sentence)
+
+    def test_a_page_the_list_does_not_hold_is_said_on_the_card(self):
+        found, _, notes = read('אתר עם עמודים: בית, שירותים, מתכונים, צור קשר.')
+        self.assertNotIn('מתכונים', [p[2] for p in found.free_pages])
+        self.assertIn('עם העמודים האלה בלבד', notes[0])
+        self.assertIn('הוא לא ברשימה', notes[0])
+        found, _, notes = read('אני רוצה אתר של 3 עמודים.')
+        self.assertEqual(found.pages_added, ('שירותים', 'צור קשר'))
+        self.assertIn('בחרנו אנחנו: שירותים, צור קשר', ' '.join(notes))
 
     def test_the_customers_own_outline_stays_off_the_free_site_and_is_said(self):
         found, _, notes = read('אני רוצה אתר של 3 עמודים.', outline=True)
@@ -87,20 +103,85 @@ class WhichRequestsBecomeAFreeSiteOfPages(unittest.TestCase):
 
 class TheEstimateOnTheCard(unittest.TestCase):
     def test_the_extra_page_is_priced_from_the_price_rows(self):
-        # sonnet $2 in, $10 out per million: a writing 0.22, a look 0.054, a repair 0.16; three 2K pictures 0.1512
-        self.assertEqual(FPS.extra_page_usd(), (Decimal('0.274'), Decimal('0.9132')))
+        # opus $4 in, $20 out per million: a writing 0.44, a repair 0.32; sonnet $2/$10: a look 0.054; three 2K pictures 0.1512
+        self.assertEqual(FPS.routed_models(), {'write': 'claude-opus-5-6', 'repair': 'claude-opus-5-5', 'look': 'claude-sonnet-5-5'})
+        self.assertEqual(FPS.extra_page_usd(), (Decimal('0.494'), Decimal('1.5132')))
 
     def test_the_card_line_lists_the_pages_and_grows_with_them(self):
         found, _, _ = read('אני רוצה אתר של 3 עמודים.')
         said = FPS.estimate_line(found.free_pages, 'he')
         self.assertIn('האתר: 3 עמודים (בית, שירותים, צור קשר)', said)
-        self.assertIn('3.55 עד 10.83 דולר', said)
+        self.assertIn('3.99 עד 12.03 דולר', said)
         self.assertIn('26 עד 57 דקות', said)
         with mock.patch.dict(os.environ, ON), mock.patch.object(SR, 'on', return_value=True), \
                 mock.patch.object(SR, 'plan_of_brief', return_value=found):
             line = E.line_for(object(), 'usr_GCWlMxENgr9vpwph', 'he')
-        self.assertTrue(line.startswith(said), line)
-        self.assertIn(E.line(E.estimate(), 'he'), line)                # the limits that stop a build stay said
+        self.assertEqual(line, said)                                  # one estimate, never the one-page figures beside it
+        self.assertNotIn(E.line(E.estimate(), 'he'), line)
+        self.assertIn('גבול עליון שעוצר בנייה', line)
+
+
+class BothHostsMustAgreeOnThePages(unittest.TestCase):
+    ALL = {'OMNI_SITE_FULL_PAGE': 'owner', 'OMNI_SITE_CREW': 'owner', 'OMNI_SITE_CREW_CODE': 'owner',
+           'OMNI_SITE_CREW_CODE_REVIEW': 'owner', 'OMNI_SITE_ART': 'owner'}
+
+    def approved(self, api):
+        """The prompt as the API host writes it with its flag `api`."""
+        text = prompt('אני רוצה אתר של 3 עמודים.')
+        with mock.patch.dict(os.environ, {'OMNI_SITE_FREE_PAGES': api}):
+            line = FPS.approved_line(text)
+        head, sep, last = text.rpartition('\n')
+        return head + sep + last + ('\n' + line if line else '')
+
+    def build(self, text, worker):
+        from omni_prod import site_content
+        from tests.test_site_full_page import request as owners_request
+        request = owners_request()
+        with mock.patch.dict(os.environ, {**self.ALL, 'OMNI_SITE_FREE_PAGES': worker}):
+            return site_content.decide(text, request, year='2026')
+
+    def test_the_line_carries_the_pages_of_the_card(self):
+        self.assertIn(FPS.LINE_PREFIX + '["home", "services", "contact"]', self.approved('owner'))
+        self.assertNotIn(FPS.LINE_PREFIX, self.approved('off'))
+
+    def test_a_flag_on_one_host_only_refuses_before_anything_is_bought(self):
+        for api, worker in (('owner', 'off'), ('off', 'owner')):
+            with self.assertRaisesRegex(SR.SiteRequestNotRead, 'OMNI_SITE_FREE_PAGES', msg=(api, worker)):
+                self.build(self.approved(api), worker)
+        self.assertEqual(self.build(self.approved('owner'), 'owner').reason, FP.REASON)
+
+
+class AChangeToAStoredSite(unittest.TestCase):
+    PAGES = (('home', 'index.html', 'בית'), ('contact', 'contact.html', 'צור קשר'))
+
+    def test_the_legal_page_is_still_written_from_every_page(self):
+        from tests import test_site_full_page as F
+        with mock.patch.object(FPS, 'pages_of_prompt', return_value=self.PAGES):
+            core = F.ThePlatformsFiles().installed()
+        spec = core.architect.create_spec(F.PROMPT)
+        form = F.PAGE[F.PAGE.index('<form'):F.PAGE.index('</form>') + 7]
+        home = F.PAGE.replace(form, '')
+        contact = F.PAGE.replace('<title>', '<title>צור קשר ')
+        repo = core.repository_transform({'public/index.html': home, 'public/contact.html': contact})
+        self.assertIn('content/legal.json', repo)
+        self.assertTrue(json.loads(repo['content/legal.json'])['collects']['form'])      # the form is on the second page
+        guarded = FP.guard_modification(SimpleNamespace(execute=lambda **k: None), repository=repo, followup='שנו את הכותרת',
+                                        account_id=F.OWNER)
+        changed = FP.platform_files_of(guarded)(dict(repo), spec)
+        self.assertTrue(json.loads(changed['content/legal.json'])['collects']['form'])
+        self.assertEqual(changed['public/legal.html'], repo['public/legal.html'])
+        spans = json.loads(changed['content/facts.json'])['spans']
+        self.assertEqual(spans, json.loads(repo['content/facts.json'])['spans'])
+
+
+class TheRepairHint(unittest.TestCase):
+    def test_a_finding_names_the_file_it_is_about(self):
+        from omni_prod.autonomous_core import AcceptanceFailure
+        said = ('contact.html: the page has 2 <h1> headings', 'contact.html: its footer is not the home page\'s',
+                'the pictures were not shown')
+        out = FPS.hinted(CANON, tuple(AcceptanceFailure('gate-FULL_PAGE', s, 'change public/index.html') for s in said))
+        self.assertEqual([f.evidence for f in out], ['change public/contact.html', 'change public/index.html',
+                                                      'change the page under public/ that holds what the finding names'])
 
 
 class TheDirectorBriefOfASite(unittest.TestCase):

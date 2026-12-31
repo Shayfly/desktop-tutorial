@@ -219,6 +219,7 @@ class ThreePagesOnTheRealPath(unittest.TestCase):
         self.assertIn('3 עמודים (בית · תפריט · צור קשר)', rows['מה תקבלו'])
         self.assertIn('האתר: 3 עמודים (בית, תפריט, צור קשר)', self.after.reply)
         self.assertIn('כל עמוד נוסף', self.after.reply)
+        self.assertIn('Free design pages v1: ["home", "menu", "contact"]', self.prompt)    # what the builder holds to
 
     def test_the_three_pages_are_written_judged_and_stored_as_one_site(self):
         h = self.h

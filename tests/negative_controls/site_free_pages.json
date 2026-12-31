@@ -157,6 +157,127 @@
    "expect_failed": [
     "test_every_page_gets_the_home_pages_header_footer_and_style_and_its_form_script"
    ]
+  },
+  {
+   "id": "MP10",
+   "what": "the estimate prices a cheaper writer than the routing uses",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "    names = {'write': plan['codegen'].first[0],",
+     "new": "    names = {'write': 'anthropic-claude-sonnet-5-6',"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheEstimateOnTheCard"
+   ],
+   "expect_failed": [
+    "test_the_extra_page_is_priced_from_the_price_rows",
+    "test_the_card_line_lists_the_pages_and_grows_with_them"
+   ]
+  },
+  {
+   "id": "MP11",
+   "what": "the one-page estimate is printed beside the site estimate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "        return free_pages.estimate_line(found.free_pages, lang)\n",
+     "new": "        return free_pages.estimate_line(found.free_pages, lang) + ' ' + line(estimate(), lang)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheEstimateOnTheCard"
+   ],
+   "expect_failed": [
+    "test_the_card_line_lists_the_pages_and_grows_with_them"
+   ]
+  },
+  {
+   "id": "MP12",
+   "what": "a number of pages written in words past six is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "    count = max(found.page_count or 0, stated) or None\n",
+     "new": "    count = found.page_count\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::WhichRequestsBecomeAFreeSiteOfPages"
+   ],
+   "expect_failed": [
+    "test_a_number_written_in_words_or_past_the_bound_is_never_cut_down_quietly"
+   ]
+  },
+  {
+   "id": "MP13",
+   "what": "the card does not say that the list is all there is",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": "        out.append(_PAGES_ONLY[at].format(",
+     "new": "        _ = (_PAGES_ONLY[at].format("
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::WhichRequestsBecomeAFreeSiteOfPages"
+   ],
+   "expect_failed": [
+    "test_a_page_the_list_does_not_hold_is_said_on_the_card",
+    "test_with_the_flag_on_the_card_names_the_pages_that_are_built"
+   ]
+  },
+  {
+   "id": "MP14",
+   "what": "a change writes the legal page from the home page alone",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            page = free_pages.legal_text(candidate, canon)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::AChangeToAStoredSite"
+   ],
+   "expect_failed": [
+    "test_the_legal_page_is_still_written_from_every_page"
+   ]
+  },
+  {
+   "id": "MP15",
+   "what": "the builder ignores the page list the card named",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    free_pages.require_same_pages(found, prompt) ",
+     "new": "    None "
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::BothHostsMustAgreeOnThePages"
+   ],
+   "expect_failed": [
+    "test_a_flag_on_one_host_only_refuses_before_anything_is_bought"
+   ]
+  },
+  {
+   "id": "MP16",
+   "what": "a repair is told to change the home page for another page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "            hint = f'change public/{name}'\n",
+     "new": "            hint = 'change public/index.html'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_pages.py::TheRepairHint"
+   ],
+   "expect_failed": [
+    "test_a_finding_names_the_file_it_is_about"
+   ]
   }
  ]
 }
