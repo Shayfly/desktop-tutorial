@@ -172,6 +172,28 @@
       var x, y; if (ball) { x = clamp(b.x, arm.x, arm.x + arm.w); y = clamp(b.y, arm.y, arm.y + arm.h); if (Math.hypot(b.x - x, b.y - y) >= b.r) return null; }
       else { if (!overlap(arm, b)) return null; x = a.face > 0 ? Math.min(arm.x + arm.w, Math.max(b.x, a.x)) : Math.max(arm.x, Math.min(b.x + b.w, a.x)); y = (Math.max(arm.y, b.y) + Math.min(arm.y + arm.h, b.y + b.h)) / 2; }
       return { x: x, y: y, blocked: target.state === 'block' && target.face === -a.face }; };
+    // the games-quality plan of 2026-12-30, 5ג (the owner 2026-12-31: one action in the engine, only on a hit): what a blow does, all of it in ONE step, the step of ev.contact, and nothing of it
+    // when it misses. land(target, options) asks hits; on a miss it returns null and plays, shows and moves nothing. On a hit, in this same step: the sound, the sparks at the place they meet,
+    // the stop and the shake, and either target.hurt (an actor; returns {x, y, blocked, landed}, landed false when he was already down: then nothing happens, not even the sound) or the ball's
+    // new speed (a ball {x, y, r, vx, vy}). A guarded blow: the guard's sound and a small burst, no hurt. The game takes health off only when landed is true. Asked at any other step: an error.
+    // options: word, reach, low, high (as hits); push 300, stun, down, out (as hurt); speed 600, lift 200 (a ball); sound 'hit' (a ball: 'kick'; false: none); burst {} of g.burst; hitstop 70 (ms); shake 0.2.
+    a.land = function (target, p) {
+      p = p || {}; options(p, ['word', 'reach', 'low', 'high', 'push', 'stun', 'down', 'out', 'speed', 'lift', 'sound', 'burst', 'hitstop', 'shake'], 'land');
+      if (landsAt !== g.time || !landWord) no('land is asked on the step of ev.contact, after update: never at the press, never later');
+      var q = { word: p.word || landWord }; ['reach', 'low', 'high'].forEach(function (k) { if (p[k] !== undefined) q[k] = p[k]; });
+      var r = a.hits(target, q); if (!r) return null;
+      var ball = target && typeof target.body !== 'function' && target.r !== undefined, landed = true;
+      if (r.blocked) landed = false;
+      else if (ball) { var sp = number(p.speed === undefined ? 600 : p.speed, 'speed', 0), up = number(p.lift === undefined ? 200 : p.lift, 'lift', 0);
+        if (C.above) { target.vx = a.dir.x * sp; target.vy = a.dir.y * sp; } else { target.vx = a.face * sp; target.vy = -up; } }
+      else if (typeof target.hurt === 'function') landed = target.hurt({ dir: a.face, push: p.push === undefined ? PUSH : p.push, stun: p.stun, down: !!p.down, out: !!p.out }) !== false;
+      if (!r.blocked && !landed) return { x: r.x, y: r.y, blocked: false, landed: false };          // he is on the ground: nothing hit him, so nothing is heard or seen
+      var snd = p.sound === undefined ? (r.blocked ? 'land' : ball ? 'kick' : 'hit') : p.sound;
+      if (snd) g.sound.play(snd);
+      g.burst(r.x, r.y, Object.assign(r.blocked ? { n: 6, speed: 120 } : { n: 14 }, p.burst || {}));
+      if (!r.blocked) { g.hitstop(p.hitstop === undefined ? 70 : number(p.hitstop, 'hitstop', 0)); g.shake(p.shake === undefined ? 0.2 : number(p.shake, 'shake', 0)); }
+      return { x: r.x, y: r.y, blocked: r.blocked, landed: landed }; };
+    var landsAt = -1, landWord = null;
 
     // once in every update, after go, act, hold and lookAt: moves him and says what happened in this step: { began, contact, ended }, each a word or null. contact: the arm or the foot is there NOW
     a.update = function (dt) {
@@ -202,6 +224,7 @@
       else if ((still += dt) >= STILL) gait = 'idle';
       if (!a.air && !(a.lift > 0)) airSince = null; else if (airSince === null) airSince = g.time - 1e-6;
       a.state = act ? act.kind : held ? held.word : airSince !== null ? 'jump' : gait; a.busy = !!act;
+      if (ev.contact) { landsAt = g.time; landWord = ev.contact; }          // land() is asked on this step only
       if (held) held.now = false; goX = goY = 0; fast = went = looked = false; return ev; };
 
     // the motion he is in: { state, since } for g.poseRole and g.drawSprite. A motion that goes round has no `since`: its frame is the game clock's

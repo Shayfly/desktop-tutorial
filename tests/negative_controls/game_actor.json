@@ -5,6 +5,32 @@
  ],
  "controls": [
   {
+   "id": "GA-L1",
+   "what": "the plan's 5\u05d2: land no longer checks that it is the step of ev.contact, so a game can play the blow at the press",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (landsAt !== g.time || !landWord) no(",
+     "new": "if (false) no("
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_land_at_the_press_or_a_step_late_is_an_error"],
+   "expect_failed": ["test_land_at_the_press_or_a_step_late_is_an_error"]
+  },
+  {
+   "id": "GA-L2",
+   "what": "the plan's 5\u05d2: on a miss land still plays the sound and shows the sparks",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "var r = a.hits(target, q); if (!r) return null;",
+     "new": "var r = a.hits(target, q); if (!r) { g.sound.play('hit'); return null; }"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_on_a_hit_everything_happens_on_the_step_of_contact_and_on_a_miss_nothing_does", "tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_a_kicked_ball_moves_on_the_step_of_contact_and_a_missed_one_does_not_move"],
+   "expect_failed": ["test_on_a_hit_everything_happens_on_the_step_of_contact_and_on_a_miss_nothing_does", "test_a_kicked_ball_moves_on_the_step_of_contact_and_a_missed_one_does_not_move"]
+  },
+  {
    "id": "GA1",
    "what": "a strike is entered at the first frame of the clip: the blow comes 0.9 s after the press",
    "mutations": [

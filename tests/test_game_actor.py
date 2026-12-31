@@ -375,3 +375,41 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+class ABlowLandsInOneStepOrNotAtAll(unittest.TestCase):
+    """The games-quality plan of 2026-12-30, 5ג, the owner's answer of 2026-12-31 ("one action in the engine, only on a hit"): Studio.actor land(target) does the blow, the sound, the sparks,
+    the stop and the shake, or the kicked ball, all on the one step of ev.contact, and nothing of it on a miss or at any other step. Mutation: tests/negative_controls/game_actor.json, GA-L1, GA-L2."""
+
+    SETUP = """const g = world(Object.assign({ block: [8, 8, false, null] }, M)), log = []; g.sound = { play: n => log.push(['sound', n, g.time]) }; g.burst = (x, y, o) => log.push(['burst', Math.round(x), g.time, o.n]);
+      g.hitstop = ms => log.push(['hitstop', ms, g.time]); g.shake = v => log.push(['shake', v, g.time]);
+      const a = A(g, 'hero', { x: 300, y: 500, tall: 200 }), b = A(g, 'foe', { x: 380, y: 500, face: -1, tall: 200 }); const strike = (word, at, opts) => { const seen = []; a.act(word);
+        for (let i = 0; i < 40; i++) { const ev = step(g, a); if (at) at(i); b.update(1 / 60); if (ev.contact) { const r = a.land(at && at.target || b, opts); seen.push([r, g.time, b.state]); } } return seen; }; """
+
+    def test_on_a_hit_everything_happens_on_the_step_of_contact_and_on_a_miss_nothing_does(self):
+        r = node(self.SETUP + """const hit = strike('punch'); out.hit = hit.map(x => x[0]); out.sameStep = log.every(e => e[2] === hit[0][1]); out.log = log.map(e => e.slice(0, 2)); out.state = hit[0][2]; out.blows = b.blows;
+          log.length = 0; b.place(600, 500, -1); out.miss = strike('punch').map(x => x[0]); out.missLog = log.length; out.missState = b.blows;
+          b.place(380, 500, -1); const gd = strike('punch', i => b.hold('block')); out.guard = gd.map(x => x[0]); out.guardLog = log.map(e => e.slice(0, 2));""")
+        self.assertEqual(r['hit'], [{'x': 350, 'y': 357, 'blocked': False, 'landed': True}])
+        self.assertTrue(r['sameStep'])
+        self.assertEqual(r['log'], [['sound', 'hit'], ['burst', 350], ['hitstop', 70], ['shake', 0.2]])
+        self.assertEqual((r['state'], r['blows']), ('hurt', 1))
+        self.assertEqual((r['miss'], r['missLog'], r['missState']), ([None], 0, 1))          # no blow more than the first
+        self.assertEqual(r['guard'][0]['blocked'], True)
+        self.assertEqual(r['guardLog'], [['sound', 'land'], ['burst', 350]])
+
+    def test_a_kicked_ball_moves_on_the_step_of_contact_and_a_missed_one_does_not_move(self):
+        r = node(self.SETUP + """const ball = { x: 360, y: 450, r: 10, vx: 0, vy: 0 }, at = () => {}; at.target = ball; const k = strike('kick', at); out.k = [k.length, ball.vx, ball.vy, log.map(e => e[1])];
+          log.length = 0; const far = { x: 900, y: 450, r: 10, vx: 0, vy: 0 }, at2 = () => {}; at2.target = far; strike('kick', at2); out.far = [far.vx, far.vy, log.length];""")
+        self.assertEqual(r['k'], [1, 600, -200, ['kick', 360, 70, 0.2]])
+        self.assertEqual(r['far'], [0, 0, 0])
+
+    def test_land_at_the_press_or_a_step_late_is_an_error(self):
+        r = node(self.SETUP + """const t = f => { try { f(); return false; } catch (e) { return /ev.contact/.test(e.message); } }; a.act('punch'); out.press = t(() => a.land(b));
+          let late = null; for (let i = 0; i < 40; i++) { const ev = step(g, a); if (late === true) { out.late = t(() => a.land(b)); late = false; } if (ev.contact) late = true; } out.unknown = (() => { try { a.land(b, { damage: 3 }); } catch (e) { return true; } return false; })();""")
+        self.assertEqual(r, {'press': True, 'late': True, 'unknown': True})
+
+    def test_the_prompt_teaches_land_on_the_step_of_contact(self):
+        part = PR.API[PR.API.index('CHARACTERS THAT MOVE AND FIGHT'):PR.API.index("THE CUSTOMER'S OWN PICTURES")]
+        self.assertIn('var r = ev.contact && s.p.land(s.r);', part)
+        self.assertIn('Never call it outside the step of ev.contact', part)
