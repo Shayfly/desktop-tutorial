@@ -380,6 +380,18 @@ class TheFormScript(unittest.TestCase):
         self.assertNotIn(FP.form_code(WA), FP._with_form_script(without, canon()))
 
 
+    def test_a_ci_browser_step_runs_the_controls_that_need_the_browser(self):
+        # v24-ci has no Chromium: a control that expects a browser test to fail DID NOT RUN there
+        import yaml
+        spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'site_form_script.json').read_text(encoding='utf-8'))
+        for control in spec['controls']:
+            needs = 'tests/test_site_full_page.py::TheGoodPageInABrowser' in control['targets']
+            self.assertEqual(control.get('envs'), ['browser'] if needs else None, control['id'])
+        workflow = yaml.safe_load((ROOT / '.github' / 'workflows' / 'browser-python.yml').read_text(encoding='utf-8'))
+        steps = [s for s in workflow['jobs']['full-page']['steps']
+                 if str(s.get('run', '')).strip().endswith('run_negative_controls.py site_form_script')]
+        self.assertEqual([(s.get('if'), s['env']['NC_ENV']) for s in steps], [('always()', 'browser')])
+
     def test_the_gate_requires_the_script_on_a_page_with_a_form(self):
         repo = built()
         stripped = FP._with_csp(FP._FORM_TAG.sub('', repo['public/index.html']))
