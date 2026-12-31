@@ -1,4 +1,6 @@
 """Regression coverage from the second review of visual editing E1."""
+from pathlib import Path
+
 import pytest
 
 from omni_prod import visual_edit as V
@@ -164,3 +166,81 @@ def assert_browser_review_case(case, located):
 def test_browser_review_regressions(case):
     repository, _, _, selection = browser_review_cases()[case]
     assert_browser_review_case(case, V.locate(repository, selection))
+
+
+def runtime_review_cases():
+    def case(repository, rendered, selector, selection, status, locations):
+        return repository, rendered, selector, selection, status, locations
+
+    def lines(file, *numbers):
+        return [(file, n) for n in numbers]
+
+    public = 'public/index.html'
+    app = 'src/App.jsx'
+    dots = '<span class="dot on"></span>\n<span class="dot"></span>'
+    move = '''<script>
+      const [a,b] = document.querySelectorAll('.dot,.tab');
+      a.classList.remove('on'); b.classList.add('on');
+    </script>'''
+    tabs = '<button class="tab on" aria-label="First">Alpha</button>\n<button class="tab" aria-label="Second">Beta</button>'
+    swapped = tabs + move + '''<script>
+      document.querySelectorAll('.tab')[0].textContent = 'Changed';
+      const second = document.querySelectorAll('.tab')[1];
+      second.textContent = 'Alpha'; second.setAttribute('aria-label', 'First');
+    </script>'''
+    marked = tabs.replace('class="tab', 'data-148-item="tab" class="tab')
+    fixed_and_map = ("const Fixed = () => <button>Save</button>;\n"
+                     "const labels = ['Save', 'Save'];\n"
+                     "const Repeat = () => labels.map(label => <button>{label}</button>);")
+    complex_tsx = ('const [v] = useState<number>(0); const n = 2;\n'
+                   'const Foo = () => { for(let i=0;i<n;i++) console.log(i); };\n'
+                   'const A = () => <button onClick={() => (v > 1)}>Save</button>;\n'
+                   'const B = () => <button onClick={(e) => { if(v<n) e.stopPropagation(); }}>Save</button>;')
+    dup3 = dict(fallback_ambiguous=True, fallback_matches=3)
+    several = '<button>Save</button>\n' * 7
+    sample = (Path(__file__).resolve().parents[1] /
+              'docs/design/samples/site-engine-sample.html').read_text(encoding='utf-8')
+    cases = {
+        'mutated-text-aria': case(repo(marked), repo(marked)[public].replace(marked, swapped.replace('class="tab', 'data-148-item="tab" class="tab')),
+            '.tab.on', pick('button','Alpha', classes=['tab','on'], attrs={'aria-label':'First'}, marker_peers=2,
+                 marker_path=[{'tag':'section','attrs':{'data-148-part':'menu'}},{'tag':'button','attrs':{'data-148-item':'tab'}}]),
+            'AMBIGUOUS', lines(public,1,2)),
+        'template-fixed-map': case({app:fixed_and_map}, '<button>Save</button>'*3, 'button:nth-of-type(3)',
+            pick('button','Save',**dup3), 'AMBIGUOUS', lines(app,1,3)),
+        'template-tabs': case({app:tabs}, swapped, '.tab.on', pick('button','Alpha',classes=['tab','on'],attrs={'aria-label':'First'}),
+            'AMBIGUOUS', lines(app,1,2)),
+        'dots-no-manifest': case({public:dots}, dots+move, '.dot.on', pick('span',classes=['dot','on']), 'AMBIGUOUS', lines(public,1,2)),
+        'dots-section-library': case({public:dots,'.omni/project.json':'{"site_route":"section_library/1"}'}, dots+move,
+            '.dot.on', pick('span',classes=['dot','on']), 'AMBIGUOUS', lines(public,1,2)),
+        'dots-js': case({'src/app.js':'const html = `'+dots+'`;'}, dots+move, '.dot.on',
+            pick('span',classes=['dot','on']), 'AMBIGUOUS', lines('src/app.js',1,2)),
+        'overflow': case(repo(several), repo(several)[public], 'button:first-child',
+            pick('button','Save',fallback_ambiguous=True,fallback_matches=7), 'AMBIGUOUS', []),
+        'overflow-legacy': case({public:several}, several, 'button:first-child',
+            pick('button','Save',fallback_ambiguous=True,fallback_matches=7), 'AMBIGUOUS', []),
+        'tsx-operators': case({'src/App.tsx':complex_tsx}, '<button>Save</button>'*2, 'button:nth-of-type(2)',
+            pick('button','Save',fallback_ambiguous=True,fallback_matches=2), 'AMBIGUOUS', lines('src/App.tsx',3,4)),
+        'shell-other-page': case({public:APP_SHELL,'public/legal.html':'<button id="save">Save</button>',
+                app:'const App = () => <button id="save">Save</button>;'},
+            '<div id="app"><button id="save">Save</button></div>', '#save',
+            browser_review_cases()['id'][3], 'UNIQUE', lines(app,1)),
+    }
+    for classname in ('veil','hero-shade'):
+        line = next(i for i, row in enumerate(sample.splitlines(),1) if f'class="{classname}"' in row)
+        cases[classname] = case({public:sample,'.omni/project.json':'{"site_route":"full_page/1"}'},
+            sample, '.'+classname, pick('div',classes=[classname]), 'UNIQUE', lines(public,line))
+    return cases
+
+
+def assert_runtime_case(case, located, expected, locations):
+    assert located['status'] == expected, (case, located)
+    assert [(c['file'], c['line']) for c in located['candidates']] == locations, (case, located)
+    if expected == 'AMBIGUOUS':
+        with pytest.raises(V.SelectionInvalid):
+            V.choose(located, None)
+
+
+@pytest.mark.parametrize('case', list(runtime_review_cases()))
+def test_runtime_review_regressions(case):
+    repository, _, _, selection, status, locations = runtime_review_cases()[case]
+    assert_runtime_case(case, V.locate(repository, selection), status, locations)

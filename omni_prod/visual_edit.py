@@ -19,6 +19,7 @@ import re
 import hashlib
 import json
 from html.parser import HTMLParser
+from bisect import bisect_left
 
 ATTR_KEYS = ('name', 'type', 'href', 'src', 'placeholder', 'aria-label', 'data-testid', 'role', 'title', 'alt', 'for')
 SOURCE_EXT = ('.html', '.htm', '.jinja', '.jinja2', '.j2', '.jsx', '.tsx', '.js', '.ts', '.vue', '.svelte', '.py', '.mjs')
@@ -270,12 +271,25 @@ class _VisualSource(HTMLParser):
         while self.stack and self.stack[-1][0] in ('li', 'p'):
             self._pop()
 
+    def class_peers(self, nodes):
+        classes = set(self.sel['classes'])
+        peers = [(node, classes & set((node['values'].get('class') or
+                                       node['values'].get('classname') or '').split())) for node in nodes]
+        peers = [(node, common) for node, common in peers if common]
+        moving = len({frozenset(common) for _, common in peers}) > 1
+        return [node for node, _ in peers], moving
+
     def matching(self, nodes, *, use_classes=True):
         sel = self.sel
         text, attrs, classes = sel['text'], sel['attrs'], set(sel['classes'])
         has_content_anchor = bool(text or attrs or sel['id'])
         if not has_content_anchor and not classes:
             return nodes
+        class_peers, moving_class = self.class_peers(nodes)
+        if moving_class and not sel['id']:
+            return class_peers
+        if not has_content_anchor and classes:
+            return class_peers
         matches, case_matches = [], []
         for node in nodes:
             values = node['values']
@@ -289,10 +303,6 @@ class _VisualSource(HTMLParser):
             elif not sel.get('text_transform') and text.isupper() and any(source.upper() == text for source in compared):
                 case_matches.append(node)
         matches = matches or case_matches
-        if not has_content_anchor and classes and len(matches) > 1:
-            # The script can move a class between peers. A class alone
-            # cannot tell which source peer received it at runtime.
-            return matches
         # Classes may be added by the page's own script. They can distinguish
         # otherwise equal source matches or anchor a selection with no text.
         with_classes = [n for n in matches if classes <= set(
@@ -352,7 +362,7 @@ def _separate_locations(candidates):
     for candidate in candidates:
         key = (candidate['file'], candidate['line'])
         counts[key] = counts.get(key, 0) + 1
-    if len(counts) != len(candidates):
+    if len(counts) != len(candidates) or len(candidates) > MAX_CANDIDATES:
         return []
     return candidates[:MAX_CANDIDATES]
 
@@ -399,8 +409,8 @@ def _marker_result(repository, files, sel, wanted, selection, *, site_route):
     return _result(sel, 'marker_path', [candidate])
 
 
-def _unmarked_result(repository, files, sel, selection):
-    public_file = _static_page(sel['page'], 'full_page/1')
+def _unmarked_result(repository, files, sel, selection, site_route='full_page/1'):
+    public_file = _static_page(sel['page'], site_route)
     for file, lines in files:
         if file != public_file:
             continue
@@ -427,6 +437,107 @@ _JSX_LITERAL_ATTR = re.compile(r"""(=\s*)(\{)(\s*(?:"[^"\n]*"|'[^'\n]*'|`[^`\n\$
 _TEMPLATE_SOURCE_EXT = ('.js', '.mjs', '.ts', '.jsx', '.tsx')
 
 
+_JSX_TOKEN = re.compile(r""" "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*' | `(?:\\.|[^`\\])*` |
+                            /\*.*?\*/ | [{}<>] """, re.X | re.S)
+
+
+def _jsx_opening(source, start, end):
+    """Read a JSX opening, ignoring operators inside braced expressions."""
+    depth, expressions = 0, []
+    for token in _JSX_TOKEN.finditer(source, end):
+        char = token[0]
+        if char == '{':
+            if not depth:
+                expr_start = token.start()
+            depth += 1
+        elif char == '}' and depth:
+            depth -= 1
+            if not depth:
+                expressions.append((expr_start, token.end()))
+        elif not depth and char == '<':
+            return None
+        elif not depth and char == '>':
+            stop = token.end()
+            parts, cursor = [], start
+            for left, right in expressions:
+                parts.append(source[cursor:left])
+                value = source[left:right]
+                literal = _JSX_LITERAL_ATTR.fullmatch('=' + value)
+                if literal and source[start:left].rstrip().endswith('='):
+                    parts.append(' ' + literal[3] + ' ')
+                else:
+                    # A dynamic attribute cannot establish its literal value.
+                    parts.append('""' if source[start:left].rstrip().endswith('=') else ' ')
+                cursor = right
+            return stop, ''.join(parts) + source[cursor:stop]
+    return None
+
+
+def _template_nodes(source, sel):
+    """Read selected-tag JSX/template fragments, leaving surrounding JS out of HTMLParser."""
+    tag = re.escape(sel['tag'])
+    tokens = re.compile(r'</' + tag + r'\s*>|(?<![\w$])<' + tag + r'(?=[\s/>])', re.I)
+    newlines = [m.start() for m in re.finditer('\n', source)]
+    parser = _VisualSource(sel)
+    stack, spans = [], []
+    for token in tokens.finditer(source):
+        if token[0].startswith('</'):
+            if stack:
+                start, end, opening = stack.pop()
+                spans.append((start, end, opening, token.start(), token.end()))
+            continue
+        opened = _jsx_opening(source, token.start(), token.end())
+        if opened is None:
+            continue
+        end, opening = opened
+        if opening.endswith('/>') or sel['tag'] in _VOID:
+            spans.append((token.start(), end, opening, end, end))
+        else:
+            stack.append((token.start(), end, opening))
+    for start, end, opening, close, stop in sorted(spans):
+        parsed = _parse_source(opening + source[end:stop], sel)
+        if parsed is None or not parsed.nodes:
+            continue
+        node = parsed.nodes[0]
+        offset = bisect_left(newlines, start)
+        line_start = newlines[offset - 1] + 1 if offset else 0
+        node.update(pos=(offset + 1, start - line_start), opening=source[start:end],
+                    dynamic_text='{' in source[end:close])
+        parser.nodes.append(node)
+    return parser
+
+
+def _legacy_class_result(repository, files, sel, selection, site_route):
+    """Check class peers before legacy line matching can discard one."""
+    if sel['id'] or not sel['classes']:
+        return None
+    class_only = not (sel['text'] or sel['attrs'])
+    public_file = _static_page(sel['page'], site_route)
+    scoped = public_file in dict(files)
+    candidates, moving_class = [], False
+    for file, lines in files:
+        if file == public_file or (not scoped and file.lower().endswith(('.html', '.htm'))):
+            parser = _parse_source(repository[file], sel)
+        elif file.lower().endswith(_TEMPLATE_SOURCE_EXT):
+            parser = _template_nodes(repository[file], sel)
+        else:
+            continue
+        if parser is None:
+            continue
+        peers, moving = parser.class_peers(parser.nodes)
+        moving_class |= moving
+        matches = peers if class_only or moving else []
+        located = [_source_candidate(file, lines, node) for node in matches]
+        if located and file == public_file:
+            candidates = located
+            break
+        candidates.extend(located)
+    if candidates and (class_only or moving_class):
+        return _result(sel, 'classes', candidates,
+                       live_duplicate=_live_exceeds_source(selection, 'fallback_matches', len(candidates)))
+    return None
+
+
 def _legacy_exact_candidates(repository, files, sel, hits, anchor):
     if not (sel['id'] or sel['text'] or sel['attrs'] or sel['classes']):
         return None
@@ -436,14 +547,16 @@ def _legacy_exact_candidates(repository, files, sel, hits, anchor):
         if not relevant:
             continue
         source = repository[file]
-        if file.lower().endswith(_TEMPLATE_SOURCE_EXT):
-            source = _JSX_LITERAL_ATTR.sub(r'\1 \3 ', source)
-        elif not file.lower().endswith(('.html', '.htm')):
+        template = file.lower().endswith(_TEMPLATE_SOURCE_EXT)
+        if template:
+            parser = _template_nodes(source, sel)
+        elif file.lower().endswith(('.html', '.htm')):
+            parser = _parse_source(source, sel)
+        else:
             return None
-        parser = _parse_source(source, sel)
         if parser is None:
             return None
-        nodes = [n for n in parser.nodes if n['pos'][0] in relevant]
+        nodes = parser.nodes if template else [n for n in parser.nodes if n['pos'][0] in relevant]
         if anchor == 'id' or anchor in sel['attrs']:
             # Main treats the strongest literal attribute as authoritative.
             nodes = [n for n in nodes if _s(n['values'].get(anchor), 200).rstrip()
@@ -451,17 +564,14 @@ def _legacy_exact_candidates(repository, files, sel, hits, anchor):
             if len(nodes) > 1:
                 nodes = parser.matching(nodes) or nodes
         else:
-            nodes = parser.matching(nodes)
+            matched = {id(node) for node in parser.matching(nodes)}
+            nodes = [n for n in nodes if id(n) in matched or
+                     (template and sel['text'] and n.get('dynamic_text') and not sel['attrs'])]
         nodes = [n for n in nodes if not n['marked'] or
                  (anchor == 'id' and not set(n['values']) & set(_MARKERS))]
-        if {n['pos'][0] for n in nodes} != relevant:
+        if not nodes or (not template and {n['pos'][0] for n in nodes} != relevant):
             return None
-        for node in nodes:
-            candidate = _source_candidate(file, lines, node)
-            if source != repository[file]:
-                start = candidate['column'] - 1
-                candidate['snippet'] = lines[candidate['line'] - 1][start:start + len(node['opening'])][:600]
-            candidates.append(candidate)
+        candidates.extend(_source_candidate(file, lines, node) for node in nodes)
     return candidates or None
 
 
@@ -501,8 +611,12 @@ def locate(repository: dict, selection: dict) -> dict:
                 if marked['status'] != 'NOT_FOUND' or not shell_id:
                     return marked
                 sel.pop('marker_path')
+                files = [(name, lines) for name, lines in files if name.lower().endswith(_TEMPLATE_SOURCE_EXT)]
             if _live_exceeds_source(selection, 'marker_peers', 1):
                 return _result(sel, 'marker_path', [], live_duplicate=True)
+    class_result = _legacy_class_result(repository, files, sel, selection, site_route)
+    if class_result is not None:
+        return class_result
     cols: dict = {}
     by_anchor = [(name, _find(files, pat, cols)) for name, pat in _anchors(sel)]
     by_anchor = [(n, h) for n, h in by_anchor if h]
@@ -529,7 +643,7 @@ def locate(repository: dict, selection: dict) -> dict:
             hits, used = with_tag, used + ['tag']
     first_pattern = dict(_anchors(sel))[first_name]
     if selection.get('fallback_ambiguous') is True:
-        exact = _legacy_exact_candidates(repository, files, sel, hits, first_name) or []
+        exact = _legacy_exact_candidates(repository, files, sel, by_anchor[0][1], first_name) or []
         observed = selection.get('fallback_matches')
         template_source = bool(exact) and all(c['file'].lower().endswith(_TEMPLATE_SOURCE_EXT) for c in exact)
         if template_source and type(observed) is int and observed > 1:
@@ -541,6 +655,9 @@ def locate(repository: dict, selection: dict) -> dict:
         if exact is not None:
             return _result(sel, '+'.join(used), exact)
         return _result(sel, '+'.join(used), [], live_duplicate=True)
+    if len(hits) > MAX_CANDIDATES:
+        return {'status': 'AMBIGUOUS', 'candidates': [], 'anchor': '+'.join(used), 'total': len(hits),
+                'selection': sel}
     cands = []
     for f, l in sorted(hits)[:MAX_CANDIDATES]:
         lines = lines_of[f]

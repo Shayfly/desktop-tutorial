@@ -253,6 +253,7 @@ def test_site_engine_sample_inspector_after_page_script():
 def test_browser_review_regressions_with_live_selections():
     from tests.test_visual_edit_e1_review import (
         APP_SHELL, BUTTON_TEMPLATE, assert_browser_review_case, browser_review_cases,
+        assert_runtime_case, runtime_review_cases,
     )
 
     rendered = {
@@ -260,11 +261,15 @@ def test_browser_review_regressions_with_live_selections():
         'jsx': '<button>Save</button>' * 3,
         'id': APP_SHELL.replace('</div>', '<button id="save">Save</button></div>'),
     }
+    runtime_cases = runtime_review_cases()
+    cases = {**browser_review_cases(), **{key: (repo, selector, 0, raw)
+             for key, (repo, _, selector, raw, _, _) in runtime_cases.items()}}
+    rendered.update({key: data[1] for key, data in runtime_cases.items()})
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('OMNI_CHROMIUM') or None,
                                     headless=True, args=['--no-sandbox'])
         try:
-            for case, (repository, selector, nth, _) in browser_review_cases().items():
+            for case, (repository, selector, nth, _) in cases.items():
                 source = rendered.get(case, repository.get('public/index.html', ''))
                 if case == 'class':
                     source = source.replace('</body>', '''<script>
@@ -298,7 +303,11 @@ def test_browser_review_regressions_with_live_selections():
                     element.dispatch_event('click')
                     page.wait_for_function("messages.some(m => m.type === '148ai:selection')")
                     selection = page.evaluate("messages.find(m => m.type === '148ai:selection').selection")
-                    assert_browser_review_case(case, V.locate(repository, selection))
+                    located = V.locate(repository, selection)
+                    if case in runtime_cases:
+                        assert_runtime_case(case, located, *runtime_cases[case][-2:])
+                    else:
+                        assert_browser_review_case(case, located)
                 finally:
                     page.close()
         finally:

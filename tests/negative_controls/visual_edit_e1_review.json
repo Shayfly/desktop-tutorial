@@ -113,8 +113,8 @@
       "mutations": [
         {
           "file": "omni_prod/visual_edit.py",
-          "old": "        if not has_content_anchor and classes and len(matches) > 1:\n",
-          "new": "        if False:\n"
+          "old": "        if moving_class and not sel['id']:\n            return class_peers\n",
+          "new": "        if moving_class and not sel['id']:\n            return class_peers[:1]\n"
         }
       ],
       "targets": [
@@ -147,7 +147,7 @@
       "mutations": [
         {
           "file": "omni_prod/visual_edit.py",
-          "old": "    if len(counts) != len(candidates):\n",
+          "old": "    if len(counts) != len(candidates) or len(candidates) > MAX_CANDIDATES:\n",
           "new": "    if False:\n"
         }
       ],
@@ -173,6 +173,135 @@
       ],
       "expect_failed": [
         "test_browser_review_regressions[jsx]"
+      ]
+    },
+    {
+      "id": "VE1-T1",
+      "what": "narrow moved classes using mutated display text or aria-label",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        if moving_class and not sel['id']:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[mutated-text-aria]"
+      ],
+      "expect_failed": [
+        "test_runtime_review_regressions[mutated-text-aria]"
+      ]
+    },
+    {
+      "id": "VE1-T2",
+      "what": "ignore other source templates rendering content through expressions",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "(template and sel['text'] and n.get('dynamic_text') and not sel['attrs'])",
+          "new": "(False and template and sel['text'] and n.get('dynamic_text') and not sel['attrs'])"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[template-fixed-map]"
+      ],
+      "expect_failed": [
+        "test_runtime_review_regressions[template-fixed-map]"
+      ]
+    },
+    {
+      "id": "VE1-T3",
+      "what": "allow legacy class lookup to decide before comparing source peers",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "    if class_result is not None:\n",
+          "new": "    if False:\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[dots-no-manifest]",
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[dots-section-library]",
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[dots-js]",
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[template-tabs]"
+      ],
+      "expect_failed": [
+        "test_runtime_review_regressions[dots-no-manifest]",
+        "test_runtime_review_regressions[dots-section-library]",
+        "test_runtime_review_regressions[dots-js]",
+        "test_runtime_review_regressions[template-tabs]"
+      ]
+    },
+    {
+      "id": "VE1-T4",
+      "what": "return unrelated nodes when the selected class is the only anchor",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        if not has_content_anchor and classes:\n            return class_peers\n",
+          "new": "        if not has_content_anchor and classes:\n            return nodes\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[veil]",
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[hero-shade]"
+      ],
+      "expect_failed": [
+        "test_runtime_review_regressions[veil]",
+        "test_runtime_review_regressions[hero-shade]"
+      ]
+    },
+    {
+      "id": "VE1-T5",
+      "what": "show a truncated list when the candidate limit is exceeded",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "    if len(counts) != len(candidates) or len(candidates) > MAX_CANDIDATES:\n",
+          "new": "    if len(counts) != len(candidates):\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[overflow]",
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[overflow-legacy]"
+      ],
+      "expect_failed": [
+        "test_runtime_review_regressions[overflow]",
+        "test_runtime_review_regressions[overflow-legacy]"
+      ]
+    },
+    {
+      "id": "VE1-T6",
+      "what": "feed JavaScript operators and generics directly to the HTML parser",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "        if template:\n            parser = _template_nodes(source, sel)\n",
+          "new": "        if template:\n            parser = _parse_source(source, sel)\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[tsx-operators]"
+      ],
+      "expect_failed": [
+        "test_runtime_review_regressions[tsx-operators]"
+      ]
+    },
+    {
+      "id": "VE1-T7",
+      "what": "allow the fallback from an app shell to read a different static page",
+      "mutations": [
+        {
+          "file": "omni_prod/visual_edit.py",
+          "old": "                files = [(name, lines) for name, lines in files if name.lower().endswith(_TEMPLATE_SOURCE_EXT)]\n",
+          "new": "                files = list(files)\n"
+        }
+      ],
+      "targets": [
+        "tests/test_visual_edit_e1_review.py::test_runtime_review_regressions[shell-other-page]"
+      ],
+      "expect_failed": [
+        "test_runtime_review_regressions[shell-other-page]"
       ]
     }
   ]
