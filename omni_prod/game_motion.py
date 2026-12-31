@@ -781,7 +781,10 @@ def strip_stride(strip: bytes, frames: int, fw: int, fh: int, src_h: int, ref_h:
     from PIL import Image
     if frames < 4 or not ref_h:
         return None
-    a = np.asarray(Image.open(io.BytesIO(strip)).convert('RGBA'))[..., 3] > 40
+    try:
+        a = np.asarray(Image.open(io.BytesIO(strip)).convert('RGBA'))[..., 3] > 40
+    except (OSError, ValueError) as exc:          # PIL's UnidentifiedImageError is an OSError: a strip that is not a picture is reported, not a crash of the build
+        raise VideoError(f'the strip is not a picture: {type(exc).__name__}') from exc
     if a.shape != (fh, fw * frames):
         raise VideoError(f'the strip is {a.shape[1]}x{a.shape[0]}, its entry says {frames} frames of {fw}x{fh}')
     rows = np.nonzero(a.any(axis=1))[0]

@@ -872,3 +872,9 @@ def test_the_stride_of_a_two_legged_walk_is_measured_on_the_planted_foot(frames)
     m = GM.make_motion(mp4_of(_two_legged(), fps=24), role='hero', motion='walk', frames=frames)
     drawn = 88 / m.ref_h
     assert abs(GM.strip_stride(m.strip, m.frames, m.fw, m.fh, m.src_h, m.ref_h) - drawn) <= 0.06 * drawn, (frames, drawn)
+
+
+def test_a_strip_that_is_not_a_picture_is_a_video_error_so_the_build_goes_on_at_the_default():
+    """#1070 CI: the character library's tests hand draw_videos strips of placeholder bytes; PIL's UnidentifiedImageError stopped the build."""
+    with pytest.raises(GM.VideoError, match='not a picture'):
+        GM.strip_stride(b'not a picture', 12, 64, 64, 64, 56)
