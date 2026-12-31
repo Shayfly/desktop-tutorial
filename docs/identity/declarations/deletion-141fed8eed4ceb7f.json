@@ -1,11 +1,11 @@
 {
- "kind": "deletion",
- "path": "smoke/t4-verification-boundaries.json",
- "deleted_sha256": "92125872445091cdb4053284eb7a439ad51d75525beb378f8fe57f9e1101735c",
- "reason": "the recorded source hashes of visual_qa.py and preview_smoke.py follow their changes; the probe was run again (exit 0, no case violated)",
- "pr": "site-free-pages",
- "author": "Claude Code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-31",
- "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+  "kind": "deletion",
+  "path": "smoke/t4-verification-boundaries.json",
+  "deleted_sha256": "92125872445091cdb4053284eb7a439ad51d75525beb378f8fe57f9e1101735c",
+  "reason": "the recorded source hashes of visual_qa.py and preview_smoke.py follow their changes; the probe was run again (exit 0, no case violated)",
+  "pr": "site-free-pages",
+  "author": "Claude Code",
+  "reviewer": "shai",
+  "reviewed_at": "2026-12-31",
+  "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-31 in chat: asked to approve signing the 6 records of PR #1091 and merging it with the flag off, he answered yes"
 }

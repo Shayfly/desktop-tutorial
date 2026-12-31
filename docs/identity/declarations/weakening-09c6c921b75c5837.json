@@ -1,12 +1,12 @@
 {
- "kind": "weakening",
- "path": "tests/test_site_free_pages_browser.py",
- "line_sha256": "677a49c240d6f99326f7b98e78815bfaba2d88bbc064a85167ed2d0e602a9031",
- "count": 2,
- "reason": "the two classes need Chromium and skip where there is none, as the other browser tests do; the browser-python job fails on any skipped case",
- "pr": "site-free-pages",
- "author": "Claude Code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-31",
- "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+  "kind": "weakening",
+  "path": "tests/test_site_free_pages_browser.py",
+  "line_sha256": "677a49c240d6f99326f7b98e78815bfaba2d88bbc064a85167ed2d0e602a9031",
+  "count": 2,
+  "reason": "the two classes need Chromium and skip where there is none, as the other browser tests do; the browser-python job fails on any skipped case",
+  "pr": "site-free-pages",
+  "author": "Claude Code",
+  "reviewer": "shai",
+  "reviewed_at": "2026-12-31",
+  "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-31 in chat: asked to approve signing the 6 records of PR #1091 and merging it with the flag off, he answered yes"
 }

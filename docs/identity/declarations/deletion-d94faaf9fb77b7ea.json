@@ -1,11 +1,11 @@
 {
- "kind": "deletion",
- "path": "smoke/t4-verification-boundaries.md",
- "deleted_sha256": "8391bc682def5434773b932278f4c5133b8281b569ea8bff468efe462b02b596",
- "reason": "the same two source hashes in the report of the same probe run",
- "pr": "site-free-pages",
- "author": "Claude Code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-31",
- "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+  "kind": "deletion",
+  "path": "smoke/t4-verification-boundaries.md",
+  "deleted_sha256": "8391bc682def5434773b932278f4c5133b8281b569ea8bff468efe462b02b596",
+  "reason": "the same two source hashes in the report of the same probe run",
+  "pr": "site-free-pages",
+  "author": "Claude Code",
+  "reviewer": "shai",
+  "reviewed_at": "2026-12-31",
+  "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-31 in chat: asked to approve signing the 6 records of PR #1091 and merging it with the flag off, he answered yes"
 }
