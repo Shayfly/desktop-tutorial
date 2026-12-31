@@ -14,7 +14,7 @@
       "what": "the fallback selects the first of two matching source elements",
       "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if len(hits) > 1:\n", "new": "        if False:\n"}],
       "targets": ["tests/test_visual_edit_e1_unmarked.py::test_duplicate_unmarked_anchors_are_blocked_even_on_same_line"],
-      "expect_failed": ["test_duplicate_unmarked_anchors_are_blocked_even_on_same_line"]
+      "expect_failed": ["test_duplicate_unmarked_anchors_are_blocked_even_on_same_line[]", "test_duplicate_unmarked_anchors_are_blocked_even_on_same_line[\\n]"]
     },
     {
       "id": "VE1-U3",
@@ -36,6 +36,13 @@
       "mutations": [{"file": "omni_prod/visual_edit.py", "old": "        if not hits or hits[0]['marked']:\n", "new": "        if not hits:\n"}],
       "targets": ["tests/test_visual_edit_e1_unmarked.py::test_unmarked_lookup_is_page_scoped_and_refuses_marked_or_missing_targets"],
       "expect_failed": ["test_unmarked_lookup_is_page_scoped_and_refuses_marked_or_missing_targets"]
+    },
+    {
+      "id": "VE1-U6",
+      "what": "a unique legacy HTML element is refused merely because distinct siblings share its line",
+      "mutations": [{"file": "omni_prod/visual_edit.py", "old": "            if exact is not None:\n", "new": "            if False:\n"}],
+      "targets": ["tests/test_visual_edit_e1_unmarked.py::test_legacy_unique_text_on_shared_line_recovers_exact_element"],
+      "expect_failed": ["test_legacy_unique_text_on_shared_line_recovers_exact_element"]
     }
   ]
 }

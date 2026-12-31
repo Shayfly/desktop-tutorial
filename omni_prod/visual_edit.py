@@ -343,6 +343,35 @@ def _unmarked_result(repository, files, sel, selection):
     return result
 
 
+def _legacy_exact_text_candidate(repository, files, sel, hits, pattern):
+    """Recover a single proven text element, not a line containing its siblings.
+
+    The legacy caller has no semantic path. Only a sole text-anchor hit in
+    well-formed static HTML can disambiguate an otherwise shared source line.
+    Repeated anchors, marked elements and uncertain markup stay refused.
+    """
+    if len(hits) != 1:
+        return None
+    file, line = next(iter(hits))
+    if not file.lower().endswith(('.html', '.htm')):
+        return None
+    lines = dict(files)[file]
+    if sum(1 for _ in pattern.finditer(lines[line - 1])) != 1:
+        return None
+    parser = _UnmarkedSource(sel)
+    parser.feed(repository[file])
+    parser.close()
+    if not parser.valid or parser.stack:
+        return None
+    nodes = parser.matching()
+    if len(nodes) != 1 or nodes[0]['marked'] or nodes[0]['pos'][0] != line:
+        return None
+    node = nodes[0]
+    return {'file': file, 'line': line, 'column': node['pos'][1] + 1,
+            'snippet': node['opening'][:600], 'tag_match': True,
+            'context': _context(lines, line), 'page': file.rsplit('/', 1)[-1].rsplit('.', 1)[0]}
+
+
 def _same_line_collision(files, hits, pattern, tag):
     # Legacy regex hits are keyed by (file, line). More than one matching
     # anchor or opening tag on that line makes that coordinate unsafe.
@@ -379,6 +408,11 @@ def locate(repository: dict, selection: dict) -> dict:
     first_name, hits = by_anchor[0]
     first_pattern = dict(_anchors(sel))[first_name]
     if _same_line_collision(files, hits, first_pattern, sel['tag']):
+        if first_name == 'text' and not sel['id'] and selection.get('fallback_ambiguous') is not True:
+            exact = _legacy_exact_text_candidate(repository, files, sel, hits, first_pattern)
+            if exact is not None:
+                return {'status': 'UNIQUE', 'candidates': [exact], 'anchor': first_name,
+                        'total': 1, 'selection': sel}
         return {'status': 'AMBIGUOUS', 'candidates': [], 'anchor': first_name, 'selection': sel}
     used = [first_name]
     for name, other in by_anchor[1:]:

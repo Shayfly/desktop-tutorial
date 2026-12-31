@@ -66,3 +66,35 @@ def test_malformed_source_and_partial_text_do_not_guess():
 def test_unmarked_live_duplicate_signal_blocks_even_unique_source():
     result = V.locate(repo('<p>ייחודי</p>'), pick('p', 'ייחודי', fallback_ambiguous=True))
     assert result['status'] == 'AMBIGUOUS' and not result['candidates']
+
+
+def test_legacy_unique_text_on_shared_line_recovers_exact_element():
+    # Same unchanged fixture as test_a_clicked_text_is_one_place_in_the_source.
+    from pathlib import Path
+    page = (Path(__file__).parent / 'fixtures/site_full_page/page.html').read_text(encoding='utf-8')
+    r = {'public/index.html': page}
+    text = 'הטרדה במקום העבודה'
+    result = V.locate(r, {'tag': 'li', 'text': text, 'classes': [], 'attrs': {}})
+    assert result['status'] == 'UNIQUE' and result['total'] == 1
+    c = V.choose(result, None)
+    assert not c.get('component_id')
+    assert page.splitlines()[c['line'] - 1][c['column'] - 1:].startswith('<li>' + text + '</li>')
+    # Other items on the same line are distinct targets, not the same location.
+    first = V.choose(V.locate(r, {'tag': 'li', 'text': 'פיטורים שלא כדין'}), None)
+    assert first['line'] == c['line'] and first['column'] != c['column']
+
+
+def test_legacy_text_recovery_refuses_uncertain_source():
+    selection = {'tag': 'li', 'text': 'Target'}
+    for path, body in (
+        ('public/index.html', '<ul><li>Target</li><li>Target</li></ul>'),
+        ('public/index.html', '<ul><li>Target extra</li><li>Other</li></ul>'),
+        ('public/index.html', '<ul><li>Target</li><li>Other</li>'),
+        ('public/index.html', '<ul><li data-148-item="one">Target</li><li>Other</li></ul>'),
+        ('src/list.jsx', '<ul><li>Target</li><li>Other</li></ul>'),
+    ):
+        result = V.locate({path: body}, selection)
+        assert result['status'] == 'AMBIGUOUS' and not result['candidates']
+    clean = {'public/index.html': '<ul><li>Target</li><li>Other</li></ul>'}
+    result = V.locate(clean, dict(selection, fallback_ambiguous=True))
+    assert result['status'] == 'AMBIGUOUS' and not result['candidates']
