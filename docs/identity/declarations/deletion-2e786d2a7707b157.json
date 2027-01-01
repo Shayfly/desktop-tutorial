@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_free_pages_browser.py",
+ "deleted_sha256": "6f6893d279a212f7579400d25f1904b9ca7bdf929620b6dc71f7f86aebd64130",
+ "reason": "review of #1062: the three-page test expected the drawn logo symbol in every header; the owner's order of 2026-12-30 removes it, so the test now asserts the name alone and no logo asset",
+ "pr": "1062",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+}

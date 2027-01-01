@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/full_page.py",
+ "deleted_sha256": "9d57005ac651fc0e605df90d31db5d1f84902ee675ac721482c491096199538c",
+ "reason": "logo and top bar task, changed lines replaced; since 2027-01-01 the probe also prints the record-only emblem warnings and the gate keeps them",
+ "pr": "1062",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+}
