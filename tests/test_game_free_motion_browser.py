@@ -355,8 +355,8 @@ class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
 
     def test_motion_info_gives_the_drawn_reach_of_a_strike_and_null_without_it(self):
         """The second review of #1069: nothing read reach from the real g.motionInfo, so a broken line there would send every game back to the constant in silence."""
-        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': dict(entry('hit', 2, False), hit=1, fps=10, reach=0.62), 'kick': dict(entry('hit', 2, False), hit=1, fps=10)}}}
-        check = ("var a = g.motionInfo('hero', 'hit'), b = g.motionInfo('hero', 'kick'); if (a && a.reach === 0.62 && b && b.reach === null) "
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'hit': dict(entry('hit', 2, False), hit=1, fps=10, reach=0.62), 'walk': entry('walk', 4, True)}}}
+        check = ("var a = g.motionInfo('hero', 'hit'), b = g.motionInfo('hero', 'walk'); if (a && a.reach === 0.62 && b && b.reach === null) "
                  "{ c.fillStyle = '#ff0080'; c.fillRect(0, 0, g.W, g.H); } ")
         code = game('hit').replace("c.fillRect(-10, -10, g.W + 20, g.H + 20);", "c.fillRect(-10, -10, g.W + 20, g.H + 20); " + check)
         seen, _, errors = run(page(code, art=art), FILES, [(255, 0, 128)], seconds_before=0.3)
