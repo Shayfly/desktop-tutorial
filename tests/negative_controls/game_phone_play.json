@@ -5,6 +5,7 @@
   "tests/test_game_phone_play.py"
  ],
  "controls": [
+  {"id": "CL1", "what": "the kit draws a frame every 120 ms: a press waits past 100 ms for the screen", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (broken < 10) requestAnimationFrame(frame);", "new": "if (broken < 10) setTimeout(function () { requestAnimationFrame(frame); }, 110);"}], "targets": ["tests/test_game_phone_play_browser.py::TheControls::test_a_press_is_on_the_screen_within_100_ms_on_a_slow_phone"], "expect_failed": ["test_a_press_is_on_the_screen_within_100_ms_on_a_slow_phone"], "envs": ["browser"]},
   {
    "id": "PP1",
    "what": "a game with movement keeps its arrows",

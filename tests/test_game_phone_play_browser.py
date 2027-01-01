@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from PIL import Image
@@ -77,8 +78,72 @@ def controls(page):
                buttons: [...document.querySelectorAll('#touch .act')].map(b => { const q = b.getBoundingClientRect(); return { x: q.left, w: q.width, h: q.height, name: b.getAttribute('aria-label') }; }) }; }""")
 
 
+# Games plan 4ב (2026-12-30): from the press to the frame that shows it, the CPU slowed 4 times (CDP), as a mid-range phone. The press is the
+# event's own timeStamp; the frame is the first animation frame in which what the game tracks has changed (it is drawn in that frame).
+_LATENCY = """() => { window.__lat = []; window.__t0 = undefined; let was = null; const S = window.__studio, now = () => JSON.stringify(S.declared().tracked[0]);
+  window.__arm = () => { window.__t0 = null; };
+  const take = e => { if (window.__t0 === null && !e.repeat) { window.__t0 = e.timeStamp; was = now(); } };
+  addEventListener('keydown', take, true); addEventListener('pointermove', take, true);
+  const loop = () => { if (window.__t0 != null && now() !== was) { window.__lat.push(performance.now() - window.__t0); window.__t0 = undefined; } requestAnimationFrame(loop); };
+  requestAnimationFrame(loop); }"""
+
+
+def p95(values):
+    values = sorted(values)
+    return values[min(len(values) - 1, int(0.95 * len(values)))]
+
+
+def sample_latency(name, presses=20, rate=4):
+    """The two sample games (a platformer, a penalty kick) with the arrows, in a page of build_page as a build writes it."""
+    code = (Path(assemble.__file__).parent / 'samples' / f'{name}.js').read_text(encoding='utf-8')
+    with sync_playwright() as pw:
+        browser = P._launch(pw)
+        try:
+            pg = browser.new_page(viewport={'width': 844, 'height': 390})
+            pg.set_content(assemble.build_page(code, title='t', lang='en'))
+            pg.wait_for_function('() => window.__studio')
+            pg.click('#screen-btn')
+            pg.wait_for_timeout(800)
+            pg.context.new_cdp_session(pg).send('Emulation.setCPUThrottlingRate', {'rate': rate})
+            pg.evaluate(_LATENCY)
+            for i in range(presses):
+                key = ('ArrowRight', 'ArrowLeft')[i % 2]
+                pg.evaluate('() => window.__arm()')
+                pg.keyboard.down(key)
+                pg.wait_for_timeout(250)
+                pg.keyboard.up(key)
+                pg.wait_for_timeout(250)
+            return pg.evaluate('() => window.__lat')
+        finally:
+            browser.close()
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TheControls(unittest.TestCase):
+    def test_a_press_is_on_the_screen_within_100_ms_on_a_slow_phone(self):
+        """Games plan 4ב: the 95th percentile at most 100 ms (the plan's target), CPU 4x slower. Measured on main 9313e88: platformer 40.5 ms, penalty
+        51 ms, the stick 52.7 ms (and 62.1, 53.2 and 53.6 ms at 6x). Every press is seen: none is left without a frame."""
+        for name in ('hero', 'penalty'):
+            with self.subTest(game=name):
+                lat = sample_latency(name)
+                self.assertEqual(len(lat), 20, lat)
+                self.assertLessEqual(p95(lat), 100, sorted(lat))
+        with self.subTest(game='stick'), opened(game(move='stick')) as pg:
+            cdp = pg.context.new_cdp_session(pg)
+            cdp.send('Emulation.setCPUThrottlingRate', {'rate': 4})
+            pg.evaluate(_LATENCY)
+            st = pg.evaluate(P._STICK_RECT)
+            for i in range(20):
+                P._touch(pg, cdp, 'touchStart', [(st['x'], st['y'])])
+                pg.evaluate('() => window.__arm()')
+                P._touch(pg, cdp, 'touchMove', [(st['x'] + (1 if i % 2 == 0 else -1) * 48, st['y'])])
+                pg.wait_for_timeout(250)
+                P._touch(pg, cdp, 'touchEnd', [])
+                pg.wait_for_timeout(250)
+            lat = pg.evaluate('() => window.__lat')
+            self.assertEqual(len(lat), 20, lat)
+            self.assertLessEqual(p95(lat), 100, sorted(lat))
+
     def test_every_game_with_movement_has_a_stick_at_the_left_and_never_arrows(self):
         for move in ('lr', 'dpad', 'stick'):
             with self.subTest(move=move), opened(game(move)) as page:
