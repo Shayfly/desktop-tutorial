@@ -125,6 +125,12 @@ def functions_of(sheet) -> list[str]:
     return (['contact_whatsapp'] if sheet.whatsapp else []) + (['call'] if sheet.phones else []) + ['legal_page']
 
 
+def _site_pages(core) -> tuple:
+    """The pages of a free design site of several pages (full_page.install ran first); () for every other build."""
+    state = getattr(core, '__dict__', {}).get('full_page')
+    return tuple(tuple(p) for p in (state.canon.get('pages') or ())) if state is not None else ()
+
+
 def readers_view(brief: dict) -> dict:
     """core.site_brief as the crew's reviewer reads it: a /2 brief keeps its pages and also lists their screens as `sections`
     [{key, goal}], the /1 shape the reviewer judges screen goals by. Any other brief is itself."""
@@ -203,7 +209,8 @@ class CrewSpecArchitect:
         def check(candidate):
             if art is not None:
                 return DB.validate_site(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
-                                        functions=functions_of(sheet), language=director.language, **art.bounds())
+                                        functions=functions_of(sheet), language=director.language, site_pages=_site_pages(core),
+                                        **art.bounds())
             return DB.validate(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
                                profile=DB.CODE, language=director.language)
         record.update(locked_colours=locked, screens=fixed, rounds=director.rounds)
@@ -213,6 +220,10 @@ class CrewSpecArchitect:
             record['schema'] = DB.SCHEMA2
             payload = build_site_payload(sheet, start=start, locked=locked, script=script, screens=fixed, functions=functions_of(sheet),
                                          **art.bounds())
+            if _site_pages(core):          # one brief for the whole site: its pages are the approved ones
+                from . import free_pages
+                director.site_pages(_site_pages(core))
+                payload = free_pages.director_payload(payload, _site_pages(core))
             kept = art.stored_brief()                # a restarted worker: the brief it kept before its first picture, never asked again
             if kept is not None:
                 problems = check(kept)
@@ -363,7 +374,7 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
     if engine_brief:           # its plan was judged when it was written; what the site lacks may read differently on the second run
         problems = DB.validate_site(stored, sheet=sheet, offered=offered, script=_script(approved), fixed_order=fixed,
                                     locked=stated_colours(approved), functions=functions_of(sheet), min_pictures=0, need_logo=False,
-                                    need_hero=False, language=True)
+                                    need_hero=False, language=True, site_pages=_site_pages(core))
     else:
         problems = DB.validate(stored, sheet=sheet, offered=offered, script=_script(approved), fixed_order=fixed,
                                locked=stated_colours(approved), profile=DB.CODE,

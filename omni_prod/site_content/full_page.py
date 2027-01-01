@@ -835,6 +835,8 @@ def advice(html: str, brief=None) -> list[str]:
     links = {a.get('href') for t, a in page.tags if t == 'a'}
     for item in ((brief or {}).get('navigation') or {}).get('items') or ():
         to = str(item.get('to') or '').rsplit('/', 1)[-1]
+        if f'{to}.html' in links:            # a site of several pages: the item leads to a page of its own
+            continue
         if to and f'#{to}' not in links:
             out.append(f'the menu item {item.get("label")!r} of the brief has no link to #{to}')
     return out
@@ -859,6 +861,9 @@ def check(repository: dict, canon: dict, platform_pictures: dict | None = None) 
     """`platform_pictures`: {path: text} of the .svg files the platform itself carries (the logo kit): any other .svg of
     the site is a picture drawn by code."""
     from .render import PAGE
+    if canon.get('pages'):          # a site of several pages (OMNI_SITE_FREE_PAGES)
+        from . import free_pages
+        return free_pages.check(repository, canon, platform_pictures)
     html = repository.get(PAGE)
     if not isinstance(html, str) or not html.strip():
         return [f'{PAGE} is missing: the whole site is that one page']
@@ -1013,6 +1018,9 @@ def pinned(repository: dict, state: State, contract: dict) -> dict:
                                        indent=1, sort_keys=True) + '\n',
                 'README.md': f'# {sheet.name or route.title}\n\n- `public/index.html` -- העמוד.\n'
                              '- `app.py` -- שרת GET בלבד, שום דבר לא נשמר.\n'})
+    if state.canon.get('pages'):
+        from . import free_pages
+        free_pages.finish(out, state, contract)
     return out
 
 
@@ -1142,6 +1150,9 @@ def rules_text(state: State, brief=None, assets=()) -> str:
                      '<img data-148-asset="id" src="file" alt="...">: ' + ' | '.join(
                          f'{a["id"]} = {a.get("marker") or a["file"]} ({(planned.get(a["id"]) or a).get("place", "")}: '
                          f'{a.get("subject") or (planned.get(a["id"]) or {}).get("subject", "")})' for a in pictures))
+    if canon.get('pages'):
+        from . import free_pages
+        lines = free_pages.rules(lines, state, brief)
     return '\n'.join(lines)
 
 
@@ -1171,6 +1182,9 @@ class FullPageGenerator:
 
     def generate(self, spec):
         self._core.full_page.spec = spec
+        if self._core.full_page.canon.get('pages'):
+            from . import free_pages
+            return free_pages.generate(self._inner, spec, self._core.full_page)
         return self._inner.generate(spec)
 
     def __getattr__(self, item):
@@ -1203,6 +1217,9 @@ class FullPageGate:
         findings += check(repository, self.canon, self.platform_pictures() if self.platform_pictures else None)
         from .render import PAGE
         html = repository.get(PAGE)
+        if self.canon.get('pages'):           # what is judged once for the whole site reads every page
+            from . import free_pages
+            html = free_pages.whole(repository, self.canon)
         if isinstance(html, str) and html.strip():
             sections, assets, brief = self.names() if self.names else ([], [], None)
             findings += name_findings(html, sections, assets, repository)
@@ -1218,6 +1235,9 @@ class FullPageGate:
         _LOG.warning('SITE_FULL_PAGE_GATE findings=%s first=%s', len(findings), findings[0][:200])
         failures = tuple(AcceptanceFailure(GATE_ID, f, 'change public/index.html') for f in findings[:MAX_FINDINGS])
         failures += tuple(AcceptanceFailure(GATE_ID, w, 'change public/index.html') for w in getattr(self, 'weak', [])[:2])
+        if self.canon.get('pages'):
+            from . import free_pages
+            failures = free_pages.hinted(self.canon, failures)
         return replace(report, passed=False, failures=tuple(report.failures) + failures)
 
 
@@ -1242,6 +1262,9 @@ class FullPageGate:
         if not callable(run):
             self.record['controls'] = {'status': 'NOT_RUN', 'reason': 'no sandbox runner'}
             return []
+        if self.canon.get('pages'):
+            from . import free_pages
+            return free_pages.tried(self, repository, report, run)
         from ..verification_verdict import reraise_control
         findings, why, weak = [], '', []
         for viewport in PROBE_VIEWPORTS:
@@ -1279,6 +1302,9 @@ def _claims_of(executor, canon: dict, required: bool = True):
         page = parse(html)
         return blocks_of(page.visible, [*page.said, *page.data_blocks])
     reader = ClaimsReader(texts, lambda: sheet_of(canon)[0].customer)
+    if canon.get('pages'):
+        from .free_pages import SiteClaims
+        reader = SiteClaims(texts, reader.customer_of, canon)
     review = find_in_chain(executor, ProductReviewExecutor)
     if review is None:
         _LOG.warning('SITE_FULL_PAGE_NO_REVIEWER the chain has no model reviewer: what the page claims cannot be checked')
@@ -1296,6 +1322,22 @@ def _whole_page_review(executor) -> None:
     preview = find_in_chain(executor, PreviewReadyExecutor)
     if preview is not None:
         preview.whole_page = PAGE
+
+
+def _every_page(executor, canon: dict) -> None:
+    """A site of several pages: the served pages the reviewers read, and the screenshots visual QA takes for them, are every
+    page of it, whatever OMNI_REVIEW_FULL_PAGE says."""
+    if not canon.get('pages'):
+        return
+    from ..behavior_acceptance import find_in_chain
+    from ..preview_smoke import PreviewReadyExecutor
+    from ..visual_qa import VisualQAExecutor
+    preview = find_in_chain(executor, PreviewReadyExecutor)
+    if preview is not None:
+        preview.other_pages = tuple(f for _, f, _ in canon['pages'] if f != 'index.html')
+    visual = find_in_chain(executor, VisualQAExecutor)
+    if visual is not None:
+        visual.every_page = True
 
 
 def _enforce_visual(executor) -> bool:
@@ -1326,6 +1368,10 @@ def install(engine, *, prompt: str, route) -> State:
     domain = domain_by_slug(route.domain) if route.domain else None
     names = [] if screens_delegated(prompt) else [route.outline_titles[k] for k in route.order or () if k in route.outline_titles]
     canon = canon_of(prompt, wa=wa_url(sheet), year=route.year, domain=domain['slug'] if domain else None)
+    from . import free_pages
+    pages = free_pages.pages_of_prompt(prompt)
+    if pages:
+        canon['pages'] = [list(p) for p in pages]
     state = core.full_page = State(prompt, route, sheet, domain, names, canon)
     for holder in ([core] if engine is core else [core, engine]):
         holder.architect = FullPageArchitect(core)
@@ -1336,6 +1382,7 @@ def install(engine, *, prompt: str, route) -> State:
     if review is not None:              # the legal page is the platform's: the review does not judge it as the model's
         review.engine_written = lambda: dict(core.site_legal_written)
     _whole_page_review(core.executor)
+    _every_page(core.executor, canon)
 
     def names_of():
         brief = getattr(core, 'site_brief', None)
@@ -1460,6 +1507,8 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     canon = canon_of(stored['prompt'], wa=stored.get('wa'), year=stored.get('year'),
                      domain=stored.get('domain'), changes=[*(stored.get('changes') or ()), followup])
     canon['legal_inputs'] = stored.get('legal_inputs')
+    if stored.get('pages'):
+        canon['pages'] = stored['pages']
     extra = tuple(Fx.fact_sheet(followup).spans()) + tuple(m.group(0).strip() for m in _MONEY.finditer(followup))
     stored_site = manifest.get('site')
     record = {'schema': MANIFEST_ROUTE, 'rounds': 0}
@@ -1471,6 +1520,9 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     # what may go is the model's reading of the request, verified by code; until the change's classification call answered,
     # nothing may (change_allows)
     before = repository.get(R.PAGE) if isinstance(repository.get(R.PAGE), str) else ''
+    if canon.get('pages'):          # the texts a change may not lose are every page's
+        from . import free_pages
+        before = free_pages.whole(repository, canon)
     scope = Scope(said, site_inventory(stored_site or {}, facts['spans'], stored.get('wa'), before), read)
     scope.before = before
 
@@ -1482,6 +1534,9 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
         ids = [a.id for a in spec.acceptance] if spec is not None else facts['acceptance_ids']
         plan = json.loads(json.dumps(manifest))
         now = candidate.get(R.PAGE)
+        if canon.get('pages') and isinstance(now, str):          # the record, the facts and the legal page are the whole site's
+            from . import free_pages
+            now = free_pages.whole(candidate, canon)
         if stored_site and isinstance(now, str):
             brief = (stored_site.get('design') or {}).get('brief')
             named = [s['id'] for s in brief_sections(brief)] or [a['id'] for t, a in parse(now).tags
@@ -1494,10 +1549,15 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
                             'assets': asset_records(candidate, now, brief, [
                                 {k: v for k, v in a.items() if k != 'sha256'} for a in kept.values()
                                 if a['file'] in candidate])}
+            if canon.get('pages'):
+                plan['site']['pages'] = stored_site['pages']
         for entry in [*plan.get('verify', ()), *plan['web_saas_acceptance']['personas'][0]['steps']]:
             entry['acceptance_ids'] = ids
         files['.omni/project.json'] = json.dumps(plan, ensure_ascii=False, indent=1) + '\n'
         page = candidate.get(R.PAGE) if isinstance(candidate.get(R.PAGE), str) else ''
+        if canon.get('pages') and page:
+            from . import free_pages
+            page = free_pages.legal_text(candidate, canon)
         shown = ' '.join(' '.join(parse(page).visible).split())
         spans = _changed_facts(facts['spans'], scope, extra, shown)
         files[R.FACTS_JSON] = json.dumps({**facts, 'spans': spans, 'acceptance_ids': ids}, ensure_ascii=False, indent=1,
@@ -1525,6 +1585,9 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
             if canon.get('domain'):
                 page = _link_legal(page)
             out[R.PAGE] = _with_csp(_with_hooks(page, canon))
+        if canon.get('pages'):
+            from . import free_pages
+            free_pages.restitch(out, canon)
         return out
 
     def frozen(candidate: dict, spec) -> dict:
@@ -1535,6 +1598,7 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
         _LOG.warning('SITE_FULL_PAGE_SERVER_DIFFERS the stored server is an earlier version of the platform\'s')
     _enforce_visual(executor)
     _whole_page_review(executor)
+    _every_page(executor, canon)
     pictures = {p: t for p, t in repository.items() if p.lower().endswith('.svg') and isinstance(t, str)}
     changed = (lambda html, files: change_findings(html, stored_site, scope, files)) if stored_site else None
     gate = FullPageGate(executor, canon, record, frozen, platform_files, platform_pictures=lambda: pictures, changed=changed,

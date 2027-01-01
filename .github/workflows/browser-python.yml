@@ -255,6 +255,43 @@ jobs:
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
 
+  # A website of several free-design pages: its Chromium tests, in a job of their own (the design-critic step runs one file). A skip fails here.
+  free-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the free design pages tests cannot run" python -m playwright install --with-deps chromium
+      - name: Free design pages tests
+        timeout-minutes: 12
+        run: python -m pytest -q -rs --durations=8 --junitxml=free-pages.xml tests/test_site_free_pages_browser.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('free-pages.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=free-pages::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+
   # OMNI_SITE_FULL_PAGE (2026-12-27): tests/test_site_full_page.py runs the owner's full-page build through the real worker job
   # and verification chain, and reads the fixture page in Chromium. A job of its own, as hero-overlay is; a skip fails here.
   # Locally (4 vCPU) the file took 140 to 245 s and the two browser-only controls about as long: the limits are estimates.

@@ -1761,6 +1761,11 @@ def requirements_text(brief: Brief) -> str:
     from .window_catalog import prompt_lines, rejected_lines   # A2 step 8: the spec of every approved window
     lines.extend(prompt_lines(approved_windows(brief)))
     lines.extend(rejected_lines(rejected_windows(brief)))      # owner 2026-11-16: a rejected window is not built
+    if _site.has_reading(brief):          # OMNI_SITE_FREE_PAGES=owner: the page list the card names, for the builder to hold to
+        from .site_content import free_pages as _pages
+        chosen = _pages.approved_line((brief.prompt or '') + '\n' + '\n'.join(lines))
+        if chosen:
+            lines.append(chosen)
     return '\n'.join(lines)
 
 

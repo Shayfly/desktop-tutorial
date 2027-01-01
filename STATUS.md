@@ -5,6 +5,13 @@
 - AFTER REVIEW OF #1062: `header_covered` blocks on the full-page route only (advisory elsewhere: no replay of stored products); its false positives, the emblem check's and the cut of a punctuated name are fixed; a flag-off identity change is declared as `header-covered-visual-qa`, signed.
 - NOT CHECKED: whether the logo tool is configured on the API host (the card is not shown without it); the false-positive rate of `header_covered` on stored production products; which of the two sources drew the emblem of the live build.
 - OPEN, for the owner: the generated symbol is still made and paid for, and is used in the favicons and the share picture only. This narrows the 2026-12-28 engine spec ("20-30 pictures and a logo").
+# 2026-12-31 - Free design: a website of several pages (Claude Code; branch `claude/multi-page-free-design`; a new task to upgrade the results the customer sees, own session)
+
+- IMPLEMENTED, NOT VERIFIED LIVE: with `OMNI_SITE_FREE_PAGES=owner` (code default off) a request of several pages with no catalogue, shop, booking or stored data is built by the free design developer: up to 5 pages, one director brief, one header, menu, footer and stylesheet copied into every page, the gate and the reviewers on every page, and the page list with an estimate on the approval card.
+- VERIFIED LOCALLY with scripted models and fake pictures: `tests/test_site_free_pages_browser.py` (conversation, card, approval, 3 pages, Chromium, stored version), `tests/test_site_free_pages.py`, spec `site_free_pages` 9/9.
+- NOT KEPT YET: hero video (the free page route has none); the customer's own page outline and catalogues stay on the library; a change to a stored multi-page site has code but no test.
+- NEEDED TO SWITCH ON: `OMNI_SITE_FREE_PAGES=owner` on the worker AND the API host, beside the free page flags. Not set anywhere. The deletion and weakening records are unsigned (reviewer pending).
+
 # 2026-12-30 - Free page: the contact form reaches WhatsApp with what the visitor typed (Claude Code; branch `claude/free-page-whatsapp-form`; a new task to upgrade the results the customer sees)
 
 - BUG, reproduced in Chromium on main 9313e88, navigation intercepted: the free page's form asked for `wa.me/N?name=..&phone=..&topic=..` with no `text`, the only part WhatsApp pre-fills.
