@@ -641,6 +641,7 @@ class Session:
         own_visual = find_in_chain(getattr(self.core, 'executor', None), VisualQAExecutor)
         if own_visual is not None and getattr(own_visual, 'extra_enforce', None):    # the rules this route blocks on
             visual.extra_enforce = own_visual.extra_enforce
+            visual.swipe_strips = getattr(own_visual, 'swipe_strips', False)
         browser = find_in_chain(chain, BrowserFlowExecutor)
         chain, copies, not_run = _on_top(self.core.executor, chain)
         return chain, visual, browser, copies, not_run

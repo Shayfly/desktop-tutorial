@@ -1378,6 +1378,7 @@ def _enforce_visual(executor) -> bool:
         _LOG.warning('SITE_FULL_PAGE_NO_VISUAL_QA the chain has no visual check: its rules are not enforced')
         return False
     visual.extra_enforce = VISUAL_ENFORCED
+    visual.swipe_strips = True          # a swipe carousel of links is a design, not a control off the screen
     return True
 
 
@@ -1703,10 +1704,43 @@ CONTRAST_JS = r"""() => { const low = [], weak = []; let k = 0;
     const style = getComputedStyle(el), ink = over(rgba(style.color), back);
     const a = lum(ink), b = lum(back), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     const size = parseFloat(style.fontSize), large = size >= 24 || (size >= 18.66 && parseInt(style.fontWeight) >= 700);
-    if (ratio < 3) low.push([own.slice(0, 30), ratio.toFixed(1)]);
+    if (ratio < 3) { el.setAttribute('data-148-low', String(k));
+      low.push({k: k++, text: own.slice(0, 30), ratio: ratio.toFixed(1), large, ink: 'rgb(' + ink.map(Math.round).join(',') + ')',
+                outline: large && parseFloat(style.webkitTextStrokeWidth || '0') >= 1}); }
     else if (ratio < 4.5 && !large) weak.push([own.slice(0, 30), ratio.toFixed(1)]);
   }
-  return {low: low.slice(0, 4), weak: weak.slice(0, 4)}; }"""
+  return {low, weak: weak.slice(0, 4)}; }"""
+# the box of an element's own text, brought to the middle of the screen; null when it cannot be photographed
+BOX_JS = r"""e => { e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+  const boxes = [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).flatMap(n => {
+    const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()]; });
+  const left = Math.max(0, Math.min(...boxes.map(r => r.left))), top = Math.max(0, Math.min(...boxes.map(r => r.top)));
+  const right = Math.min(innerWidth, Math.max(...boxes.map(r => r.right))), bottom = Math.min(innerHeight, Math.max(...boxes.map(r => r.bottom)));
+  return right - left >= 4 && bottom - top >= 4 ? {x: left, y: top, width: right - left, height: bottom - top} : null; }"""
+HIDE_INK_JS = r"""e => { const was = e.getAttribute('style');
+  for (const p of ['color', '-webkit-text-fill-color', '-webkit-text-stroke-color']) e.style.setProperty(p, 'transparent', 'important');
+  e.style.setProperty('text-shadow', 'none', 'important'); return was; }"""
+# two pictures of the box, with the ink and without. A text that changes under 1 percent of it is covered or paints nothing.
+# `seen`: the contrast of the painted strokes against what is under them; `back`: of the ink against what is behind it, all but
+# the worst tenth. An outlined heading is judged by its strokes alone: its fill may be the colour of the page.
+PAINTED_JS = r"""async ([shown, hidden, ink, outline]) => {
+  const read = async (png) => { const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+  const a = await read(shown), b = await read(hidden);
+  const lum = (r, gg, bb) => [r, gg, bb].map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (x, y) => (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  const own = lum(...ink.match(/[\d.]+/g).slice(0, 3).map(Number)), seen = [], back = [];
+  for (let i = 0; i < a.length; i += 4) { const under = lum(b[i], b[i + 1], b[i + 2]);
+    back.push(ratio(own, under));
+    if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 8)
+      seen.push(ratio(lum(a[i], a[i + 1], a[i + 2]), under)); }
+  if (seen.length < back.length / 100) return 1;
+  seen.sort((x, y) => x - y); back.sort((x, y) => x - y);
+  const strokes = seen[Math.floor(seen.length * 0.9)];
+  return outline ? strokes : Math.min(strokes, back[Math.floor(back.length / 10)]); }"""
+PAINTED_MAX = 24          # candidates measured on one width; past it the styles' own verdict stands
 # ---- what the page does once its scripts run ----------------------------------------------------------------------------
 # Where a script sends the visitor is read from the browser itself, never from its source: every navigation is observed (the
 # Navigation API sees a computed `location`, Reflect.set, a.host and an inserted meta refresh alike), stopped and reported,
@@ -1859,6 +1893,10 @@ MIN_LETTERS = %(letters)d
 NARROW = 360
 CUT = %(cut)r
 CONTRAST = %(contrast)r
+BOX = %(box)r
+HIDE_INK = %(hide_ink)r
+PAINTED = %(painted)r
+PAINTED_MAX = %(painted_max)d
 WATCH = %(watch)r
 ADDRESSES = %(addresses)r
 FORMS = %(forms)r
@@ -1893,8 +1931,14 @@ HIDDEN = r"""() => { let letters = 0; const lost = [];
     if (!own || el.closest('[aria-hidden="true"], [role="dialog"], [data-148-panel], [hidden], details:not([open])')) continue;
     if (seen(el)) letters += (own.match(/[\u05d0-\u05ea]/g) || []).length;
     else { let faded = false; for (let e = el; e; e = e.parentElement) if (parseFloat(getComputedStyle(e).opacity) <= 0.05) faded = true;
-      if (faded) lost.push(own.slice(0, 40)); } }
+      if (faded) { el.setAttribute('data-148-lost', String(lost.length)); lost.push(own.slice(0, 40)); } } }
   return {letters, lost}; }"""
+# one of those, brought to the middle of the screen: a reveal drawn by CSS from the scroll position shows it there
+TO_LOST = r"""k => { const e = document.querySelector('[data-148-lost="' + k + '"]'); if (e) e.scrollIntoView({block: 'center', behavior: 'instant'}); }"""
+NOW_SEEN = r"""k => { const e = document.querySelector('[data-148-lost="' + k + '"]');
+  if (!e || !e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return -1;
+  for (let a = e; a; a = a.parentElement) if (parseFloat(getComputedStyle(a).opacity) <= 0.05) return -1;
+  return ([...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').match(/[\u05d0-\u05ea]/g) || []).length; }"""
 DRAWN = r"""() => [...document.querySelectorAll('svg, canvas')].filter(e => !(e.parentElement && e.parentElement.closest('svg')))
   .map(e => { const r = e.getBoundingClientRect(); return [e.tagName.toLowerCase(), Math.round(r.width), Math.round(r.height)]; })
   .filter(x => x[1] > 64 || x[2] > 64)"""
@@ -1931,10 +1975,39 @@ with sync_playwright() as p:
         page.goto(base, wait_until="load", timeout=15000)
         page.wait_for_timeout(300)
         return page
+    def hidden(page):
+        got = page.evaluate(HIDDEN)
+        still_lost = got["lost"][40:]
+        for k, text in enumerate(got["lost"][:40]):
+            page.evaluate(TO_LOST, k)
+            page.wait_for_timeout(120)
+            letters = page.evaluate(NOW_SEEN, k)
+            if letters < 0:
+                still_lost.append(text)
+            else:
+                got["letters"] += letters
+        got["lost"] = still_lost
+        page.evaluate("document.querySelectorAll('[data-148-lost]').forEach(e => e.removeAttribute('data-148-lost'))")
+        return got
+    def painted_ratio(page, item):
+        try:
+            mine = page.locator("[data-148-low='%%d']" %% item["k"])
+            box = mine.evaluate(BOX)
+            if box is None:
+                return None
+            page.wait_for_timeout(120)
+            box = mine.evaluate(BOX)
+            shown = base64.b64encode(page.screenshot(clip=box, animations="disabled")).decode()
+            was = mine.evaluate(HIDE_INK)
+            under = base64.b64encode(page.screenshot(clip=box, animations="disabled")).decode()
+            mine.evaluate("(e, was) => was === null ? e.removeAttribute('style') : e.setAttribute('style', was)", was)
+            return page.evaluate(PAINTED, [shown, under, item["ink"], item["outline"]])
+        except Exception:      # not measured: the styles' own verdict stands
+            return None
     plain = context(java_script_enabled=False)
     page = opened(plain)
     page.wait_for_timeout(1500)
-    got = page.evaluate(HIDDEN)
+    got = hidden(page)
     if got["letters"] < MIN_LETTERS or got["lost"]:
         add("without JavaScript the page does not show its content (%%d Hebrew letters visible; hidden: %%s)" %% (got["letters"], "; ".join(got["lost"][:3])))
     written = set(page.evaluate(ADDRESSES))
@@ -1949,10 +2022,20 @@ with sync_playwright() as p:
         page.wait_for_timeout(60)
     page.wait_for_timeout(1500)
     painted = page.evaluate(CONTRAST)
-    for text, ratio in painted["low"]:
-        add("text that cannot be read: %%r has a contrast of %%s:1 against what is behind it (at least 4.5:1)" %% (text, ratio))
+    unread = 0
+    for n, item in enumerate(painted["low"]):
+        if unread >= 4:
+            break
+        ratio = painted_ratio(page, item) if n < PAINTED_MAX else None
+        if ratio is not None and ratio >= 3:
+            if ratio < 4.5 and not item["large"]:
+                painted["weak"].append([item["text"], "%%.1f" %% ratio])
+            continue
+        unread += 1
+        add("text that cannot be read: %%r has a contrast of %%s:1 against what is behind it (at least 4.5:1)"
+            %% (item["text"], item["ratio"] if ratio is None else "%%.1f" %% ratio))
     WEAK.extend("low contrast %%s:1 on %%r: raise it to 4.5:1" %% (ratio, text) for text, ratio in painted["weak"])
-    lost = page.evaluate(HIDDEN)["lost"]
+    lost = hidden(page)["lost"]
     if lost:
         add("with reduced motion some content stays invisible: %%s" %% "; ".join(lost[:3]))
     for width in ([VIEW[0], NARROW] if VIEW[2] else [VIEW[0]]):
@@ -2142,6 +2225,7 @@ with sync_playwright() as p:
 srv.terminate()
 print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4], "recorded": RECORDED[:4]}, ensure_ascii=False), flush=True)
 ''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS,
+       'box': BOX_JS, 'hide_ink': HIDE_INK_JS, 'painted': PAINTED_JS, 'painted_max': PAINTED_MAX,
        'watch': WATCH_JS, 'addresses': ADDRESSES_JS, 'forms': FORMS_JS, 'static_text': STATIC_TEXT_JS, 'seen': SEEN_JS, 'phones': PHONES_JS,
        'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS, 'emblem': EMBLEM_JS,
        'declared': DECLARED_NAME}

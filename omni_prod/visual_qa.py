@@ -149,9 +149,21 @@ AUDIT = r"""(mobile) => {
   const heb = (text.match(/[֐-׿]/g) || []).length, lat = (text.match(/[A-Za-z]/g) || []).length;
   if (heb > 20 && heb > lat && getComputedStyle(document.body).direction !== 'rtl') add('rtl_mismatch', document.body, 'Hebrew text rendered ' + getComputedStyle(document.body).direction);
   const controls = [...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [role=button]')].filter(vis);
+  // a free design page only (VisualQAExecutor.swipe_strips): a control of a strip the visitor swipes sideways is reached by
+  // scrolling that strip, so it is tried: the strip itself is on the screen, scrolls only sideways, and brings it whole into view
+  const swiped = (el) => { if (!@SWIPE@) return false;
+    for (let a = el.parentElement; a && a !== document.body && a !== doc; a = a.parentElement) {
+      if (!['auto', 'scroll'].includes(getComputedStyle(a).overflowX) || a.scrollWidth <= a.clientWidth + 1 || a.scrollHeight > a.clientHeight + 1) continue;
+      const box = a.getBoundingClientRect(), r = el.getBoundingClientRect(), was = a.scrollLeft;
+      if (box.left < -2 || box.right > vw + 2 || r.width > a.clientWidth + 2) return false;
+      a.scrollTo({left: was + (r.left + r.width / 2) - (box.left + box.width / 2), behavior: 'instant'});
+      const now = el.getBoundingClientRect(), whole = now.left >= box.left - 2 && now.right <= box.right + 2;
+      a.scrollTo({left: was, behavior: 'instant'});
+      return whole; }
+    return false; };
   for (const el of controls) {
     const r = el.getBoundingClientRect();
-    if (r.right > vw + 2 || r.left < -2) add('offscreen_control', el, 'x ' + Math.round(r.left) + '..' + Math.round(r.right));
+    if ((r.right > vw + 2 || r.left < -2) && !swiped(el)) add('offscreen_control', el, 'x ' + Math.round(r.left) + '..' + Math.round(r.right));
     if (mobile && (r.width < 24 || r.height < 24) && !(el.tagName === 'A' && getComputedStyle(el).display === 'inline'))
       add('small_touch', el, Math.round(r.width) + 'x' + Math.round(r.height));
     const name = (el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('aria-labelledby') || '').trim();
@@ -599,12 +611,14 @@ emit()
 _SCRIPT_TEMPLATE = SCRIPT
 
 
-def build_script(**limits) -> str:
+def build_script(*, swipe_strips: bool = False, **limits) -> str:
     """The in-sandbox script with its float limits (FLOAT_LIMITS, overridden by `limits`; tests shorten them to reach a bound)."""
-    return _SCRIPT_TEMPLATE.replace('@FLOAT_LIMITS@', repr(float_limits(limits))).replace('@FLOAT_EXEMPT@', repr(FLOAT_EXEMPT))
+    return (_SCRIPT_TEMPLATE.replace('@FLOAT_LIMITS@', repr(float_limits(limits))).replace('@FLOAT_EXEMPT@', repr(FLOAT_EXEMPT))
+            .replace('@SWIPE@', 'true' if swipe_strips else 'false'))
 
 
 SCRIPT = build_script()
+SWIPE_SCRIPT = build_script(swipe_strips=True)
 
 
 # ---- the whole site, for the reviewers (the owner, 2026-12-01) --------------------------------------------------------------
@@ -1674,6 +1688,7 @@ class VisualQAExecutor:
         self.screenshot_sink = None
         self.design_critic = None          # design_review.DesignCritic, installed per build (2026-11-09)
         self.extra_enforce = frozenset()   # rules one build blocks on besides the host's (site_content/full_page.py)
+        self.swipe_strips = False          # True on a free design page: a sideways strip's controls are reached by swiping it
         self.full_page_review = True       # False on a game: OMNI_REVIEW_FULL_PAGE is for a site's pages, a game has one canvas
         self.every_page = False            # True on a free design site of several pages: the reviewers see every page
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
@@ -1791,7 +1806,7 @@ class VisualQAExecutor:
         enforce = enforced_rules() | self.extra_enforce
         for name in VIEWPORTS:
             try:
-                staged, argv = staged_script(repository, 'visual_qa', SCRIPT, name)
+                staged, argv = staged_script(repository, 'visual_qa', SWIPE_SCRIPT if self.swipe_strips else SCRIPT, name)
                 result = run(staged, argv, f'visual-{name}', profile=BROWSER_PROFILE)
             except Exception as exc:
                 reraise_control(exc)                   # T4: cancel / ledger / budget stop the build

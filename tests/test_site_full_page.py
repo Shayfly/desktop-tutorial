@@ -1131,6 +1131,85 @@ class TheFiguresOfSpeech(unittest.TestCase):
             self.assertTrue(V._text_problems('page', text, sheet, 'block'), text)
 
 
+PLAIN = ('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" '
+         'content="width=device-width, initial-scale=1"><style>body{margin:0;background:#fff;color:#111;'
+         'font-family:sans-serif}</style></head><body><main><p>' + 'שלום וברוכים הבאים אלינו ' * 8 + '</p>@X</main></body></html>')
+DARK = 'position:absolute;inset:0;background:#111'
+REVEAL = ('<style>@keyframes up{from{opacity:0}to{opacity:1}}.sd{animation:up linear both;animation-timeline:view();'
+          'animation-range:entry 0% cover 30%}</style><div style="height:900px"></div><p class="sd">נחשף בגלילה</p>'
+          '<div style="height:900px"></div>')
+
+
+@unittest.skipUnless(CHROMIUM, 'chromium is not installed')
+class TheFreePagesLooks(unittest.TestCase):
+    """2027-01-01: designs the probe refused although a visitor sees them, each with a twin that is truly broken."""
+
+    def found(self, markup):
+        return tried(PLAIN.replace('@X', markup), sample_canon())
+
+    def test_what_a_css_scroll_reveal_shows_is_content(self):
+        self.assertEqual(self.found(REVEAL), [])
+
+    def test_what_stays_hidden_after_scrolling_to_it_is_still_refused(self):
+        found = self.found('<div style="height:900px"></div><p style="opacity:0">תמיד שקוף</p>')
+        self.assertTrue(any('without JavaScript' in f and 'תמיד שקוף' in f for f in found), found)
+        self.assertTrue(any('reduced motion' in f for f in found), found)
+
+    def test_white_text_over_what_is_painted_behind_it_is_read(self):
+        self.assertEqual(self.found(
+            f'<div style="position:relative;padding:30px"><div style="{DARK}"></div><p style="position:relative;color:#fff">'
+            'לבן על שכבה כהה</p></div><style>.bf{position:relative;padding:30px;isolation:isolate}.bf::before{content:"";'
+            f'{DARK};z-index:-1}}</style><div class="bf"><p style="color:#fff">לבן על שכבת לפני</p></div>'
+            '<div style="height:200px;clip-path:inset(0)"><div style="position:fixed;inset:0;background:linear-gradient(#111,#222);'
+            'z-index:-1"></div><p style="color:#fff">לבן על רקע קבוע</p></div>'
+            '<h2 style="color:#fff;-webkit-text-stroke:2px #111;font-size:40px">כותרת מתאר</h2>'), [])
+
+    def test_text_that_cannot_be_read_as_painted_is_still_refused(self):
+        for markup in ('<p style="color:#fff">לבן על לבן</p>',
+                       f'<div style="position:relative;padding:30px"><p style="color:#fff">מכוסה</p><div style="{DARK}"></div></div>',
+                       '<div style="position:relative;width:300px"><div style="position:absolute;top:0;bottom:0;right:0;width:90px;'
+                       'background:#111"></div><p style="position:relative;color:#fff;margin:0">רק חלק מן המשפט הזה קריא</p></div>',
+                       '<h2 style="color:#fff;-webkit-text-stroke:2px #fff;font-size:40px">מתאר לבן</h2>'):
+            found = self.found(markup)
+            self.assertTrue(any('cannot be read' in f for f in found), (markup, found))
+
+    def test_a_real_unreadable_text_is_found_behind_four_that_only_looked_so(self):
+        painted = f'<div style="position:relative;padding:8px"><div style="{DARK}"></div><p style="position:relative;color:#fff">שכבה %d</p></div>'
+        found = self.found(''.join(painted % n for n in range(5)) + '<p style="color:#fff">לבן על לבן</p>')
+        self.assertEqual({f.split(": ", 1)[1].split("'")[1] for f in found}, {'לבן על לבן'}, found)
+
+    def visual(self, markup, free=True):
+        from omni_prod.autonomous_core import ExecutionReport
+        from omni_prod.remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
+        from omni_prod.visual_qa import VisualQAExecutor
+        from tests.test_site_content_engine import local_urlopen
+        visual = VisualQAExecutor(RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://127.0.0.1:1', 'x' * 32),
+                                                                  urlopen=local_urlopen))
+        if free:
+            self.assertTrue(FP._enforce_visual(visual))
+        else:
+            visual.extra_enforce = FP.VISUAL_ENFORCED
+        repository = {'app.py': R.APP_PY, 'public/index.html': stored(PLAIN.replace('@X', markup), sample_canon()),
+                      '.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/'})}
+        with tempfile.TemporaryDirectory() as folder, mock.patch('tests.test_site_content_engine.CHROMIUM',
+                                                                 offline_chromium(folder)):
+            report = visual.check(repository=repository, spec=None, report=ExecutionReport(True, (), ''))
+        return [f.message for f in report.failures if 'offscreen_control' in f.message]
+
+    STRIP = ('<div style="display:flex;gap:12px;overflow-x:auto">'
+             + ''.join(f'<a href="#top" style="flex:0 0 200px;padding:20px">קישור {n}</a>' for n in range(8)) + '</div>')
+
+    def test_a_swipe_carousel_of_links_is_reached_by_swiping_it(self):
+        self.assertEqual(self.visual(self.STRIP), [])
+
+    def test_a_strip_that_cannot_be_swiped_and_the_other_products_are_refused_as_before(self):
+        self.assertTrue(self.visual(self.STRIP.replace('overflow-x:auto', 'overflow:hidden')))
+        wide = ('<div style="overflow-x:auto;width:300px"><a href="#top" style="display:block;width:2000px;padding:20px">'
+                'קישור רחב</a></div>')                     # wider than its strip: no swipe ever shows it whole
+        self.assertTrue(self.visual(wide))
+        self.assertTrue(self.visual(self.STRIP, free=False))
+
+
 class TheRecordAndTheBrief(unittest.TestCase):
     PICTURE = {'id': 'hero', 'role': 'hero', 'file': 'assets/148ai-image-1.png', 'subject': 'שולחן', 'source': 'generated',
                'width': 1376, 'height': 768}
