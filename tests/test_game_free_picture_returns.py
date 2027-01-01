@@ -11,6 +11,7 @@ import os
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
+from datetime import date
 from unittest import mock
 
 from omni_prod import game_studio_art as GA
@@ -95,6 +96,11 @@ class Threshold(_FilesTestThreshold):
 
 
 class Case(unittest.TestCase):
+    def setUp(self):
+        # the expected costs are those of one price row: the review's day is fixed (the price doubled on 2027-01-01)
+        day = mock.patch.object(R.PlaytestReviewer, '_day', lambda reviewer: date(2026, 12, 21))
+        day.start(); self.addCleanup(day.stop)
+
     def build(self, model, play=None, *, env=ON, owner=True, nightly=False, left=5000, art=None, resumed=None, recovered=False, over=False, journal=None, stops=None, wrap=None):
         play = play or Play()
         threshold = Threshold(stops)
