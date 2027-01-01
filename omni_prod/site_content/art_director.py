@@ -303,6 +303,11 @@ class ArtDirector:
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
         self.rounds: list[dict] = []              # what the correction was asked, for the evidence
 
+    def site_pages(self, pages) -> None:
+        """The engine's brief for a site of several pages (free_pages.py): the same director and calls, with the pages named."""
+        from . import free_pages
+        self.system = free_pages.director_system(self.system, pages)
+
     def site_engine(self) -> None:
         """From here the director writes the engine's brief /2 (the SITE profile): the same calls, one correction, the same failure."""
         self.profile, self.system = DB.SITE, _SYSTEMS[DB.SITE]

@@ -92,11 +92,19 @@ class Plan:
     unclear: tuple                     # site keys still to ask about, in MATERIAL order
     content_only: bool
     language: str = ''                 # '' Hebrew (the only language built as a free page); else 'en' | 'he_en' from the approved brief
+    # OMNI_SITE_FREE_PAGES=owner (free_pages.py): the pages of a free design site, ((id, file, label), ...); or why a request of
+    # several pages is not one. Both empty with the flag off.
+    free_pages: tuple = ()
+    pages_refused: str = ''
+    pages_added: tuple = ()             # labels of the pages the platform chose (the customer named none of them)
+    pages_dropped: tuple = ()           # page names he wrote that are no page of a free design site
 
     def to_dict(self) -> dict:
         return {'mechanism': self.mechanism, 'pages': self.pages, 'page_count': self.page_count, 'catalogue': self.catalogue,
                 'features': list(self.features), 'pictures': self.pictures, 'unclear': list(self.unclear),
-                'content_only': self.content_only}
+                'content_only': self.content_only,
+                **({'free_pages': [list(p) for p in self.free_pages]} if self.free_pages else {}),
+                **({'pages_refused': self.pages_refused} if self.pages_refused else {})}
 
 
 _COUNT_WORDS = {'שני': 2, 'שתי': 2, 'שלושה': 3, 'שלוש': 3, 'ארבעה': 4, 'ארבע': 4, 'חמישה': 5, 'חמש': 5, 'שישה': 6, 'שש': 6,
@@ -167,10 +175,16 @@ def plan_of_prompt(prompt: str) -> Plan | None:
     block = SC_._approved_block(prompt) or ''
     said = re.search(r'(?m)^Language: ([^;\n]+)', block or prompt)       # the language the customer approved, not the one he typed in
     language = {'English': 'en', 'Hebrew (RTL) with an English switch': 'he_en'}.get(said[1].strip(), '') if said else ''
-    return replace(plan(decisions, text=Fx.customer_text(prompt), content_only=content_only_approved(prompt),
+    found = replace(plan(decisions, text=Fx.customer_text(prompt), content_only=content_only_approved(prompt),
                 hebrew=rtl_language(prompt) == 'he' and not language,
                 signin=bool(re.search(r'(?m)^Sign-in: (?:simple sign-in|users with different roles)', block)),
                 stored=P.read_decision(prompt).persistence == P.RECORDS), language=language)
+    if found.mechanism == LIBRARY and found.pages == 'several':
+        from . import free_pages
+        if free_pages.mode() == 'owner':
+            return free_pages.applied(found, prompt, next((d.get('evidence') or '' for d in decisions
+                                                           if d.get('key') == 'site.pages.several'), ''))
+    return found
 
 
 def prompt_of_brief(brief) -> str:
@@ -235,6 +249,20 @@ _NOT_FREE = {'he': '{what}: את זה עדיין אי אפשר לבנות בעי
 _NOT_HEBREW = {'he': 'אתר שאינו בעברית עדיין לא נבנה בעיצוב החופשי, ולכן הוא ייבנה בדרך הקיימת.',
                'en': 'A site that is not in Hebrew is not built with free design yet, so it is built the existing way.',
                'ar': 'الموقع غير العبري لا يُبنى بالتصميم الحر بعد، لذلك يُبنى بالطريقة الحالية.'}
+_PAGES_REFUSED = {
+    'more_than_max_pages': ('אתר בעיצוב החופשי נבנה עד 5 עמודים. ביקשתם יותר.',
+                            'A free design site has at most 5 pages. You asked for more.',
+                            'الموقع بالتصميم الحر حتى 5 صفحات. طلبتم أكثر.'),
+    'own_outline': ('כתבתם מבנה משלכם לעמוד, ולכן אתר של כמה עמודים לא נבנה בעיצוב החופשי.',
+                    'You gave your own page outline, so a site of several pages is not built with free design.',
+                    'كتبتم هيكلا خاصا للصفحة، لذلك لا يُبنى موقع متعدد الصفحات بالتصميم الحر.'),
+}
+_PAGES_ONLY = ('האתר ייבנה עם העמודים האלה בלבד: {names}. ביקשתם עמוד אחר? הוא לא ברשימה, כתבו לי לפני האישור.',
+               'The site is built with these pages only: {names}. A page you asked for that is not listed will not be built: tell '
+               'me before you approve.',
+               'يُبنى الموقع بهذه الصفحات فقط: {names}. طلبتم صفحة أخرى؟ ليست في القائمة، اكتبوا لي قبل الموافقة.')
+_PAGES_ADDED = ('את העמודים האלה בחרנו אנחנו: {names}.', 'We chose these pages: {names}.', 'هذه الصفحات اخترناها نحن: {names}.')
+_PAGES_DROPPED = ('לא ייבנו כעמוד: {names}.', 'Not built as a page: {names}.', 'لن تُبنى كصفحة: {names}.')
 _UNCONFIRMED = {'he': 'עדיין לא אושר שהאתר לא שומר פרטים של מבקרים, ולכן הוא ייבנה בדרך הקיימת ולא בעיצוב החופשי.',
                 'en': "It is not confirmed that the site keeps no visitors' details, so it is built the existing way and not with "
                       'free design.',
@@ -293,7 +321,10 @@ def line(found: Plan, prompt: str, lang: str) -> str:
     at = _AT[lg]
     business = _business(prompt) if lg == 'he' else None
     subject = ('אתר ל' + business) if business else {'he': 'אתר', 'en': 'A website', 'ar': 'موقع'}[lg]
-    if found.pages == 'one':
+    if found.free_pages:            # the very pages that are built, by name
+        pages = f'{len(found.free_pages)} ' + {'he': 'עמודים', 'en': 'pages', 'ar': 'صفحات'}[lg] + \
+            ' (' + ' · '.join(label for _, _, label in found.free_pages) + ')'
+    elif found.pages == 'one':
         pages = _ONE[lg]
     elif found.page_count:
         pages = f'{found.page_count} ' + {'he': 'עמודים', 'en': 'pages', 'ar': 'صفحات'}[lg]
@@ -320,6 +351,14 @@ def notes(found: Plan, lang: str) -> list[str]:
     lg = _lang(lang)
     at = _AT[lg]
     out = []
+    if found.pages_refused:
+        out.append(_PAGES_REFUSED[found.pages_refused][at])
+    if found.free_pages:            # never silently: a page he asked for by another name is not on the list
+        out.append(_PAGES_ONLY[at].format(names=', '.join(label for _, _, label in found.free_pages)))
+        if found.pages_added:
+            out.append(_PAGES_ADDED[at].format(names=', '.join(found.pages_added)))
+        if found.pages_dropped:
+            out.append(_PAGES_DROPPED[at].format(names=', '.join(found.pages_dropped)))
     named = (['several'] if found.pages == 'several' else []) + (['catalogue'] if found.catalogue else []) \
         + [f for f in found.features if f in _NAMED]
     if found.mechanism != FREE_PAGE:
