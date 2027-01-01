@@ -799,3 +799,82 @@ def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceili
     assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
     with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
         GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))
+
+
+
+# Games plan 2ב (2026-12-30): the ground one cycle of a looping walk or run covers, measured on the strip, in standing heights; None when its feet do not show it.
+def _walk_strip(stride=0.9, n=12, still=False, wobble=False, shuffle=False):
+    im = Image.new('RGBA', (64 * n, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(n):
+        d.rectangle((i * 64 + 24, 8, i * 64 + 39, 55), fill=(0, 200, 120, 255))
+        fx = 57 if still else (57 - (i % 2) * 6 if wobble else (57 - (i + 1) // 2 * 3 - (i % 2) * 5 if shuffle else round(57 - i * stride * 56 / n)))          # shuffle: back 8, forward 5, ...
+        d.rectangle((i * 64 + fx - 3, 56, i * 64 + fx + 3, 63), fill=(255, 0, 255, 255))
+    b = io.BytesIO()
+    im.save(b, 'PNG')
+    return b.getvalue()
+
+
+@pytest.mark.parametrize('stride', [0.5, 0.7, 0.9])          # a one-foot strip: the foot stays inside the 64 px frame
+def test_the_stride_of_a_walk_is_how_far_its_planted_foot_goes_back_over_the_cycle(stride):
+    assert abs(GM.strip_stride(_walk_strip(stride), 12, 64, 64, 64, 56) - stride) <= 0.05
+
+
+def test_a_clip_shot_at_twice_the_resolution_gives_the_same_stride():
+    """src_h and ref_h are in the clip's own pixels: a strip cut from a clip twice as big has twice both."""
+    assert abs(GM.strip_stride(_walk_strip(0.9), 12, 64, 64, 128, 112) - 0.9) <= 0.05
+
+
+@pytest.mark.parametrize('kind', ['still', 'wobble', 'shuffle'])
+def test_feet_that_do_not_go_one_way_give_no_stride(kind):
+    assert GM.strip_stride(_walk_strip(**{kind: True}), 12, 64, 64, 64, 56) is None
+
+
+def test_a_strip_that_does_not_match_its_entry_is_refused():
+    with pytest.raises(GM.VideoError):
+        GM.strip_stride(_walk_strip(), 10, 64, 64, 64, 56)
+
+
+def test_the_page_checks_the_stride_and_an_edit_keeps_it():
+    from omni_prod.game_free import assemble
+    entry = {'path': 'assets/148ai-motion-hero-walk.webp', 'frames': 12, 'fw': 64, 'fh': 64, 'fps': 12, 'loop': True, 'src_h': 64}
+    assemble._check_video_art({'motions': {'hero': {'walk': dict(entry, stride=1.2)}}, 'live': []})
+    for bad, motion in ((5, 'walk'), (True, 'walk'), ('1', 'walk'), (1.2, 'jump')):
+        with pytest.raises(ValueError, match='stride'):
+            assemble._check_video_art({'motions': {'hero': {motion: dict(entry, path=f'assets/148ai-motion-hero-{motion}.webp', stride=bad)}}, 'live': []})
+    doc = {'motions': [{'role': 'hero', 'motion': 'walk', 'path': entry['path'], 'frames': 12, 'fw': 64, 'fh': 64, 'fps': 12, 'src_h': 64, 'stride': 1.2}]}
+    assert GM.paths_from_file(doc, {entry['path']: b'x'})['motions']['hero']['walk']['stride'] == 1.2
+
+
+def _two_legged(n=24, cycles=2, L=22):
+    """A walk filmed in place with two legs: each foot is planted for half the cycle and goes back by 2L, then lifts and swings forward. One cycle covers 4L = 88 px."""
+    import math
+    out = []
+    for f in range(n * cycles + 1):
+        ph = (f % n) / n
+        im = Image.new('RGB', (256, 256), (0, 255, 0))
+        d = ImageDraw.Draw(im)
+        d.rectangle((112, 70, 144, 150), fill=(200, 40, 40))
+        d.ellipse((114, 40, 142, 72), fill=(230, 190, 150))
+        for leg in (0, 0.5):
+            p = (ph + leg) % 1
+            q = (p - 0.5) * 2
+            off, lift = (L - 4 * L * p, 0) if p < 0.5 else (-L + 2 * L * q, 22 * math.sin(math.pi * q))
+            d.line((128, 150, 128 + off, 194 - lift), fill=(40, 40, 160), width=9)
+            d.rectangle((128 + off - 7, 194 - lift, 128 + off + 9, 200 - lift), fill=(255, 0, 255))
+        out.append(im)
+    return out
+
+
+@pytest.mark.parametrize('frames', [12, 24])
+def test_the_stride_of_a_two_legged_walk_is_measured_on_the_planted_foot(frames):
+    """Games plan 2ב: found by the owner's recording of 2026-12-30. Each 1% short slides the planted foot 1% of the stride per cycle; within 6% here."""
+    m = GM.make_motion(mp4_of(_two_legged(), fps=24), role='hero', motion='walk', frames=frames)
+    drawn = 88 / m.ref_h
+    assert abs(GM.strip_stride(m.strip, m.frames, m.fw, m.fh, m.src_h, m.ref_h) - drawn) <= 0.06 * drawn, (frames, drawn)
+
+
+def test_a_strip_that_is_not_a_picture_is_a_video_error_so_the_build_goes_on_at_the_default():
+    """#1070 CI: the character library's tests hand draw_videos strips of placeholder bytes; PIL's UnidentifiedImageError stopped the build."""
+    with pytest.raises(GM.VideoError, match='not a picture'):
+        GM.strip_stride(b'not a picture', 12, 64, 64, 64, 56)

@@ -138,6 +138,10 @@ def _check_video_art(art: dict) -> None:
         if not isinstance(by, dict):
             raise ValueError(f'art motions of {role!r} are {{motion: {{...}}}}')
         for motion, d in by.items():
+            if isinstance(d, dict) and 'stride' in d:          # games plan 2ב: the ground one cycle of a walk or a run covers, in standing heights (game_motion.strip_stride)
+                if motion not in ('walk', 'run') or isinstance(d['stride'], bool) or not isinstance(d['stride'], (int, float)) or not 0.3 <= d['stride'] <= 3.0:
+                    raise ValueError(f'a motion stride is a number from 0.3 to 3.0 of the standing height, on a walk or a run only, not {role!r} {motion!r}: {d["stride"]!r}')
+                d = {k: v for k, v in d.items() if k != 'stride'}          # the rest is checked as before
             m = MOTION_PATH.match(d.get('path', '') if isinstance(d, dict) else '')
             ok = isinstance(d, dict) and set(d) - {'hit', 'ax', 'ref_h', 'pp', 'clip'} == {'path', 'frames', 'fw', 'fh', 'fps', 'loop', 'src_h'} and m and m[1] == role and (m[2] == motion or m[2].startswith('move-') and motion.startswith('move-') or roster is not None and {m[2], motion} <= set(STRIKES))      # a renamed move plays the clip of its old name (game_moves.aliased); a fighter's refused strike may play his other strike (game_motion.AFTER_REFUSAL)
             nums = ok and all(isinstance(d[k], int) and not isinstance(d[k], bool) and d[k] > 0 for k in ('frames', 'fw', 'fh', 'fps', 'src_h')) and isinstance(d['loop'], bool) and (d.get('ax') is None or (isinstance(d['ax'], (int, float)) and not isinstance(d['ax'], bool) and 0 <= d['ax'] <= 1)) and (d.get('clip') is None or _clip_ok(d['clip'], role, motion, roster)) and (d.get('pp') is None or d['pp'] is True) and (d.get('ref_h') is None or (isinstance(d['ref_h'], int) and not isinstance(d['ref_h'], bool) and d['ref_h'] > 0)) and (d.get('hit') is None or (isinstance(d['hit'], int) and not isinstance(d['hit'], bool) and 0 <= d['hit'] < d['frames']))

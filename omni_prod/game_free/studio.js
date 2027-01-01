@@ -453,6 +453,7 @@
     // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
     // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
     // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.
+    var STRIDE = { walk: 0.9, run: 1.2 };          // games plan 2א: the ground one cycle of a walk or a run covers, in drawn heights (ESTIMATE: a person's two steps of walking are about 0.8 of their height; the run is the kit's own pace, not measured)
     var MOVING_HOLD_S = 0.35, VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1, run: 1, crouch: 1, 'get-up': 1, punch: 1, kick: 1 };
     (ART.moves || []).forEach(function (n) { MOTION_STATES[n] = 1; });      // a role's own moves (game_moves): the game names them as states
     // The motion a state plays for a role: "punch"/"kick" are the two strikes, a move is its "move-" motion, and what is missing takes the nearest thing that does not slide (run and walk for each other).
@@ -601,6 +602,7 @@
       if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
       else if (!passive && g.steps !== tr.step) {
         var mx = x - tr.x, my = y - tr.y;
+        tr.dd = Math.hypot(mx, my); tr.ddt = tr.st0 === undefined ? 0 : g.time - tr.st0; tr.st0 = g.time;          // games plan 2א: the ground this step covered, and its time
         if (Math.abs(mx) + Math.abs(my) > 0.25) { tr.moved = g.time; if (Math.abs(mx) > 0.25) { tr.face = (mx < 0) ? -1 : 1; } }
         tr.x = x; tr.step = g.steps; tr.y = y; }
       var by = motionImgs[role], st = motionName(by, state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle'));
@@ -611,6 +613,13 @@
       if (ROSTER) wantMotions(role, [st, 'idle']);
       var m = motionOf(role, st); if (!m) return false;
       var e = m.e, d = e.d, i = (d.loop || !m.own) ? (d.pp ? (function (j) { return j < d.frames ? j : 2 * (d.frames - 1) - j; })(Math.floor(g.time * d.fps) % Math.max(1, 2 * (d.frames - 1))) : Math.floor(g.time * d.fps) % d.frames) : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
+      // Games plan 2א (2026-12-30): a walk or a run played by the game clock slid on the ground whenever the character was faster or slower than the clip was drawn (measured in Chromium: the
+      // planted foot moved 0.34, 0.17 and 1.16 of the character's height over one cycle at 95, 190 and 380 units a second). Its frame now follows the ground covered: one cycle is STRIDE of
+      // its drawn height, so the planted foot stays where it is at any speed. A character the game shows walking where it stands (a runner whose world scrolls) still walks by the clock.
+      // While it moves the strip is drawn, not the motion's clip (a clip plays at its own pace); where it stands its clip plays. Only games with motions reach it (the owner's video flag).
+      var ground = !passive && m.own && (st === 'walk' || st === 'run') && d.loop && !d.pp && h > 0;
+      if (ground) { if (tr.pstep !== tr.step) { tr.pstep = tr.step; tr.phase = (tr.phase || 0) + (tr.dd > 0.25 ? tr.dd / ((d.stride || STRIDE[st]) * h) : (tr.ddt || 0) * d.fps / d.frames); }
+        i = Math.floor((tr.phase || 0) * d.frames) % d.frames; if (tr.dd > 0.25) d = Object.assign({}, d, { clip: null }); }
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
       var film = d.clip && m.own ? clipFrame(role, d, tr, k, tr.t0) : null;
       if (mirrored(role)) face = -face;
