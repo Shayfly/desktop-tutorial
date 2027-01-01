@@ -375,3 +375,58 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+# Games plan 3א (2026-12-30): a hundred changes of what the player asks, seeded, each held 3-42 steps: walking both ways, running, turning in the
+# middle of a walk, strikes standing, walking and in a jump, guards, crouches, blows and knockdowns, one in the middle of another. Every step is
+# checked. Recorded on main 9313e88 with five seeds and with three sets of videos before anything was changed: no step failed, so nothing was fixed.
+HUNDRED = r"""// games plan 3א: 100 transitions, seeded; every step checked. Out: violations.
+let seed = SEED; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+const g = world(M), a = A(g, 'hero', { x: 500, y: 0, tall: 100, run: 330 }); const v = []; out.kinds = {};
+const KINDS = ['right', 'left', 'stop', 'run', 'turn', 'punch', 'kick', 'block', 'crouch', 'jump', 'hurt', 'down', 'punch-walk', 'jump-punch'];
+let spot = 0, lastAct = -9, lastHurt = -9, lastJump = -9, lastHeld = -9, prevState = 'idle', prevPose = null, prevX = a.x, stuckSince = null;
+for (let n = 0; n < 100; n++) {
+  const k = KINDS[Math.floor(rnd() * KINDS.length)], len = 3 + Math.floor(rnd() * 40); out.kinds[k] = (out.kinds[k] || 0) + 1;
+  for (let i = 0; i < len; i++) {
+    const t = g.time;
+    step(g, a, b => {
+      if (k === 'right' || k === 'punch-walk') b.go(1); if (k === 'left') b.go(-1); if (k === 'run') b.go(1, 0, true); if (k === 'turn') b.go(i % 20 < 10 ? 1 : -1);
+      if ((k === 'punch' || k === 'punch-walk') && i === 0) { b.act('strike-a'); lastAct = t; } if (k === 'kick' && i === 0) { b.act('strike-b'); lastAct = t; }
+      if (k === 'block' || k === 'crouch') { b.hold(k); lastHeld = t; }
+      if (k === 'jump' && i === 0) { if (b.jump()) lastJump = t; } if (k === 'jump-punch' && i === 0) { if (b.jump()) lastJump = t; } if (k === 'jump-punch' && i === 6) { b.act('strike-a'); lastAct = t; }
+      if (k === 'hurt' && i === 0) { b.hurt({}); lastHurt = t; } if (k === 'down' && i === 0) { b.hurt({ down: true }); lastHurt = t; } });
+    const s = a.state, p = a.pose(), where = n + ':' + k + ':' + i;
+    // asked for: a strike only after a press, a blow only after one, a jump only after one, a guard only while held
+    if (s === 'strike' && g.time - lastAct > 1.2) v.push(where + ' strike nobody pressed');
+    if (['hurt', 'down', 'up'].indexOf(s) >= 0 && g.time - lastHurt > 4) v.push(where + ' ' + s + ' with no blow');
+    if (s === 'jump' && g.time - lastJump > 2) v.push(where + ' jump nobody asked');
+    if ((s === 'block' || s === 'crouch') && g.time - lastHeld > 0.05) v.push(where + ' ' + s + ' not held');
+    // no jump: the place moves at most the fastest the kit moves him; the frame of a motion that plays once never goes back
+    const dx = Math.abs(a.x - prevX); if (dx > (330 + 300) / 60 + 1) v.push(where + ' moved ' + dx.toFixed(1) + ' in a step');
+    if (prevPose && p.since !== undefined && prevPose.state === p.state && prevPose.since !== undefined && p.since < prevPose.since - 1e-9 && s === prevState) v.push(where + ' frame went back in ' + p.state);
+    // shown walking only when he moves, standing only when he does not
+    spot = (s === 'walk' || s === 'run') && dx < 0.01 ? spot + 1 : 0; if (spot > 6) v.push(where + ' ' + s + ' on the spot ' + spot + ' steps');          // STILL (0.08 s) keeps the walk a moment: no flicker
+    // not stuck: busy at most 4 s on end (a fall, lying and getting up are the longest)
+    if (a.busy) { if (stuckSince === null) stuckSince = g.time; else if (g.time - stuckSince > 4) { v.push(where + ' busy for 4 s in ' + s); stuckSince = g.time; } } else stuckSince = null;
+    prevX = a.x; prevState = s; prevPose = p; } }
+// after the last, with nothing pressed, he stands within 4 s and a press is answered
+let free = null; for (let i = 0; i < 240; i++) { step(g, a); if (!a.busy && a.state === 'idle') { free = i; break; } }
+out.free = free; out.answered = a.act('strike-a'); out.v = v; out.t = g.time;
+"""
+
+
+class AHundredChangesOfWhatThePlayerAsks(unittest.TestCase):
+    """No strike, blow, jump or guard that was not asked; no step that moves him further than the kit can; no frame of a motion that plays once going
+    back; no walk on the spot past the 0.08 s that keeps a walk from flickering; never busy for 4 s on end; and, when nothing more is pressed, standing
+    within 4 s with the next press answered."""
+
+    def test_with_every_video_some_or_only_a_walk_nothing_he_does_is_stuck_jumps_or_was_not_asked(self):
+        sets = {'all': MOTIONS, 'no kick and no fall': {k: MOTIONS[k] for k in ('idle', 'walk', 'strike-a', 'hit')}, 'a walk only': {k: MOTIONS[k] for k in ('idle', 'walk')}}
+        for name, motions in sets.items():
+            for seed in (7, 11, 23, 101, 999):
+                with self.subTest(videos=name, seed=seed):
+                    r = node(HUNDRED.replace('SEED', str(seed)), motions=motions)
+                    self.assertEqual(sum(r['kinds'].values()), 100)
+                    self.assertEqual(r['v'], [])
+                    self.assertIsNotNone(r['free'])
+                    self.assertTrue(r['answered'])
