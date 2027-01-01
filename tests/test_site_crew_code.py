@@ -45,6 +45,7 @@ from omni_prod.routed_gateway import RoutedModelGateway
 from omni_prod.site_content import art_director as AD
 from omni_prod.site_content import crew_stage as CS
 from omni_prod.site_content import design_brief as DB
+from omni_prod.site_content import free_page_skills as FPK
 from omni_prod.site_content.agents import BRIEF_REQUIREMENT as CONTENT_BRIEF     # the content route's (DESIGN-BRIEF)
 from tests.test_m3_preview_logic import BuildHarness
 from tests.test_stage_routing import _catalog
@@ -113,7 +114,7 @@ class Provider:
             role = 'art_director_correction' if 'instruction' in kw['user'] else 'art_director'
         elif system.startswith(AA._ARCHITECT_BASE):   # the prompt of a build is the base + the skills chosen for its kind (skill_selection)
             role = 'architect'
-        elif system.startswith(AA._GENERATOR_BASE):
+        elif system.startswith(AA._GENERATOR_BASE) or system == FPK.writer_prompt():      # the free page's writer has its own prompt
             role = 'generator'
         else:
             raise AssertionError(f'an unexpected model call: {system[:80]!r}')

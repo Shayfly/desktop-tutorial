@@ -1407,19 +1407,27 @@ def install(engine, *, prompt: str, route) -> State:
     domain = domain_by_slug(route.domain) if route.domain else None
     names = [] if screens_delegated(prompt) else [route.outline_titles[k] for k in route.order or () if k in route.outline_titles]
     canon = canon_of(prompt, wa=wa_url(sheet), year=route.year, domain=domain['slug'] if domain else None)
-    from . import free_pages
+    from . import free_page_skills, free_pages
     pages = free_pages.pages_of_prompt(prompt)
     if pages:
         canon['pages'] = [list(p) for p in pages]
     state = core.full_page = State(prompt, route, sheet, domain, names, canon)
+    from ..autonomous_agents import GeneratorAgent
     for holder in ([core] if engine is core else [core, engine]):
         holder.architect = FullPageArchitect(core)
+        writer = find_in_chain(holder.generator, GeneratorAgent)
+        if writer is not None:           # the page's own skills in place of the general generator's (free_page_skills)
+            writer.page_prompt = free_page_skills
+        else:
+            _LOG.warning('SITE_FULL_PAGE_WRITER_UNKNOWN no GeneratorAgent in the chain: it keeps its own prompt')
+        state.record['writer_skills'] = [s.ref() for s in free_page_skills.skills()] if writer is not None else 'its own prompt'
         holder.generator = FullPageGenerator(holder.generator, core)
     state.record['visual_enforced'] = sorted(VISUAL_ENFORCED) if _enforce_visual(core.executor) else []
     review = find_in_chain(core.executor, ProductReviewExecutor)
     core.site_legal_written = {}
     if review is not None:              # the legal page is the platform's: the review does not judge it as the model's
         review.engine_written = lambda: dict(core.site_legal_written)
+        review.checklist = free_page_skills.checklist
     _whole_page_review(core.executor)
     _every_page(core.executor, canon)
 
@@ -1638,6 +1646,12 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     _enforce_visual(executor)
     _whole_page_review(executor)
     _every_page(executor, canon)
+    from ..behavior_acceptance import find_in_chain
+    from ..product_review import ProductReviewExecutor
+    from . import free_page_skills
+    review = find_in_chain(executor, ProductReviewExecutor)
+    if review is not None:                # a change is reviewed by the free page's checklist too, never by the template's
+        review.checklist = free_page_skills.checklist
     pictures = {p: t for p, t in repository.items() if p.lower().endswith('.svg') and isinstance(t, str)}
     changed = (lambda html, files: change_findings(html, stored_site, scope, files)) if stored_site else None
     gate = FullPageGate(executor, canon, record, frozen, platform_files, platform_pictures=lambda: pictures, changed=changed,

@@ -26,6 +26,7 @@ from omni_prod import autonomous_agents as AA
 from omni_prod import site_content as SC
 from omni_prod import visual_edit as VE
 from omni_prod.site_content import facts as Fx
+from omni_prod.site_content import free_page_skills as FPK
 from omni_prod.site_content import full_page as FP
 from omni_prod.site_content import render as R
 
@@ -700,7 +701,7 @@ class Provider:
         system = kw['system']
         if system == AD.CODE_SYSTEM:
             role, answer = 'art_director', director_brief()
-        elif system.startswith(AA._GENERATOR_BASE):
+        elif system.startswith(AA._GENERATOR_BASE) or system == FPK.writer_prompt():      # the free page's writer has its own prompt
             role, answer = 'generator', {'files': [{'path': 'public/index.html', 'content': self.pages[0]},
                                                    {'path': 'app.py', 'content': 'print("the model\'s own server")\n'},
                                                    {'path': 'tests/test_mine.py', 'content': 'assert False\n'}]}

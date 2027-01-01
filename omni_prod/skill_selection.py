@@ -222,6 +222,11 @@ class SkillContext:
             return default
         return base + guidance_text(role, selection)
 
+    def record_page(self, selection: Selection) -> None:
+        """The free page's writer has a prompt of its own (site_content.free_page_skills): its skills, for the evidence."""
+        if self.observing:
+            self._record(selection)
+
     def _record(self, selection: Selection) -> None:
         entry = {**selection.to_dict(), 'basis': self.basis}
         if selection.fallback:

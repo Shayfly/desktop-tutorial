@@ -82,6 +82,7 @@ class ProductReviewExecutor:
         self.gate_modes = dict                      # () -> {gate: mode} of this build, set with skill_checks
         self.engine_written = None                  # content route: () -> {path: sha256} of the files it wrote (site_content.install)
         self.claims = None                          # full page: site_content.claims.ClaimsReader, read by the same call
+        self.checklist = None                       # free page: () -> its own checklist (site_content.free_page_skills); None = every skill's
         self.reviews: list[dict] = []
         # Michael 2026-11-10 §4: a static gate that repeats the same finding in three consecutive rounds is suspected
         # of judging the wrong artefact. It is quarantined: reported as advisory with the reason, and the rounds it
@@ -184,7 +185,7 @@ class ProductReviewExecutor:
             'spec': {'title': getattr(spec, 'title', ''), 'summary': getattr(spec, 'summary', ''),
                      'requirements': [{'id': r.id, 'text': r.text} for r in getattr(spec, 'requirements', ())],
                      'acceptance': [{'id': a.id, 'text': a.text} for a in getattr(spec, 'acceptance', ())]},
-            'checklist': checklist_for_review(),
+            'checklist': checklist_for_review() if self.checklist is None else self.checklist(),
             'repository': repo_summary(repository),
         }
         previous = self._previous_blocking()
