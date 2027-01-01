@@ -5,6 +5,9 @@
   "tests/test_game_phone_play.py"
  ],
  "controls": [
+  {"id": "CS1", "what": "a stick held when the page loses the focus stays pushed", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "      window.addEventListener('blur', letGo);\n", "new": "\n"}], "targets": ["tests/test_game_phone_play_browser.py::TheControls::test_a_stick_held_when_the_page_loses_the_focus_or_the_capture_lets_go"], "expect_failed": ["test_a_stick_held_when_the_page_loses_the_focus_or_the_capture_lets_go"], "envs": ["browser"]},
+  {"id": "CS2", "what": "a stick held when the page is hidden stays pushed", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (document.hidden) letGo();", "new": "if (false) letGo();"}], "targets": ["tests/test_game_phone_play_browser.py::TheControls::test_a_stick_held_when_the_page_loses_the_focus_or_the_capture_lets_go"], "expect_failed": ["test_a_stick_held_when_the_page_loses_the_focus_or_the_capture_lets_go"], "envs": ["browser"]},
+  {"id": "CS3", "what": "a stick whose pointer capture was lost stays pushed", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "if (stick.on && e.pointerId === stick.id) letGo();", "new": "if (false) letGo();"}], "targets": ["tests/test_game_phone_play_browser.py::TheControls::test_a_stick_held_when_the_page_loses_the_focus_or_the_capture_lets_go"], "expect_failed": ["test_a_stick_held_when_the_page_loses_the_focus_or_the_capture_lets_go"], "envs": ["browser"]},
   {
    "id": "PP1",
    "what": "a game with movement keeps its arrows",

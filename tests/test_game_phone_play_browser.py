@@ -121,6 +121,35 @@ class TheControls(unittest.TestCase):
             P._touch(page, cdp, 'touchEnd', [])
             page.wait_for_function('() => window.__studio.declared().tracked[0].y === 3', timeout=5000)
 
+    # Games plan 4א (2026-12-30): a thumb on the stick when the page loses the focus (a call, a notification, the app switcher) or the canvas loses the pointer capture
+    # (the thumb then lifts over a button) never lifts on the canvas: no pointerup comes to it. The character must stop, not walk on alone.
+    def test_a_stick_held_when_the_page_loses_the_focus_or_the_capture_lets_go(self):
+        for how in ('blur', 'hidden', 'capture'):
+            with self.subTest(how=how), opened(game('dpad', 'window.g_ = g; ')) as page:
+                st = page.evaluate(P._STICK_RECT)
+                cdp = page.context.new_cdp_session(page)
+                page.evaluate("() => { window.ids_ = []; document.querySelector('canvas').addEventListener('pointerdown', e => window.ids_.push(e.pointerId)); }")
+                x = lambda: page.evaluate('() => window.__studio.declared().tracked[0].x')
+                P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+                P._touch(page, cdp, 'touchMove', [(st['x'] + 48, st['y'])])
+                page.wait_for_timeout(200)
+                a = x()
+                page.wait_for_timeout(200)
+                self.assertGreater(x(), a + 5, 'the stick moves him')
+                page.evaluate({'blur': "() => window.dispatchEvent(new Event('blur'))",
+                               'hidden': "() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); "
+                                         "Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); "
+                                         "window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyP' })); }",          # back, and the pause it made is lifted
+                               'capture': "() => document.querySelector('canvas').releasePointerCapture(window.ids_[window.ids_.length - 1])"}[how])
+                if how == 'capture':          # the capture is gone: the thumb slides onto a button and lifts there, and the canvas gets no pointerup
+                    btn = page.evaluate("() => { " + P.PAGE_VIEW + " const r = box(document.querySelector('#touch .act')); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
+                    P._touch(page, cdp, 'touchMove', [(btn['x'], btn['y'])])
+                    P._touch(page, cdp, 'touchEnd', [])
+                page.wait_for_timeout(150)
+                b = x()
+                page.wait_for_timeout(400)
+                self.assertLessEqual(abs(x() - b), 1, f'after {how} he walks on alone')
+
     def test_the_action_buttons_are_at_the_right_smaller_and_still_big_enough_for_a_finger(self):
         with opened(game()) as page:
             for b in controls(page)['buttons']:

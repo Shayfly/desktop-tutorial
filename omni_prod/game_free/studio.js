@@ -961,6 +961,14 @@
       if (stick.on && e.pointerId === stick.id) { stick.on = false; stick.x = stick.y = 0; hideStick(); }
     }
     canvas.addEventListener('pointerup', pointerUp); canvas.addEventListener('pointercancel', pointerUp);
+    // Games plan 4א (2026-12-30): a thumb on the stick when the page loses the focus (a call, a notification, the app switcher), is hidden, or the canvas loses the pointer capture (a system
+    // gesture) sends no pointerup: the stick stayed pushed and the character walked on alone when the player came back (the blur above clears the keys only). Each of the three lets the stick
+    // go, as a lift of the thumb does. Phone play only (the owner's flag, OMNI_GAME_PHONE_PLAY): a game of before keeps its input as it was.
+    function letGo() { if (stick.on) { stick.on = false; stick.x = stick.y = 0; hideStick(); } var ptr = input.pointer; if (ptr.down) { ptr.down = false; ptr.justUp = true; } swipeStart = null; }
+    if (PHONE) {
+      window.addEventListener('blur', letGo);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) letGo(); });
+      canvas.addEventListener('lostpointercapture', function (e) { if (stick.on && e.pointerId === stick.id) letGo(); }); }
 
     var pad = document.getElementById('touch'), stickEl = null, knobEl = null, btnEls = {};
     function showStick() { if (!stickEl) return; stickEl.classList.remove('rest'); stickEl.style.left = (stick.ox - 56) + 'px'; stickEl.style.top = (stick.oy - (PHONE && stickAxis === 'x' ? 36 : 56)) + 'px'; stickEl.hidden = false; moveKnob(); }
