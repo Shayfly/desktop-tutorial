@@ -1651,9 +1651,9 @@
    ],
    "reason": "The visual QA script gains the rule header_covered (content painted over a sticky or fixed top bar): the only behavioural component that moved. It blocks on the full-page route only. The other files are the logo card and the business name read whole in double quotes, a mark beside the name recorded as a warning that never rejects a page, and the top-bar rule told to the page writer (pull request #1062).",
    "author": "claude",
-   "reviewer": "pending",
+   "reviewer": "shai",
    "reviewed_at": "2027-01-01",
-   "signature_note": "unsigned: the content changed after the last signature; prepared by Claude Code, waiting for the owner's decision"
+   "signature_note": "signed by Claude Code on the owner's instruction of 2027-01-01 in chat: asked to sign the six records of PR #1062 and to merge and deploy it once CI is green, he answered yes"
   }
  ]
 }

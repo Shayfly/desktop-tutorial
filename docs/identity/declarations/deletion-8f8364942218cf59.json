@@ -5,7 +5,7 @@
  "reason": "logo and top bar task, changed lines replaced; since 2027-01-01 the probe also prints the record-only emblem warnings and the gate keeps them",
  "pr": "1062",
  "author": "Claude Code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2027-01-01",
- "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+ "signature_note": "signed by Claude Code on the owner's instruction of 2027-01-01 in chat: asked to sign the six records of PR #1062 and to merge and deploy it once CI is green, he answered yes"
 }

@@ -5,7 +5,7 @@
  "reason": "review of #1062: the three-page test expected the drawn logo symbol in every header; the owner's order of 2026-12-30 removes it, so the test now asserts the name alone and no logo asset",
  "pr": "1062",
  "author": "Claude Code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2027-01-01",
- "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+ "signature_note": "signed by Claude Code on the owner's instruction of 2027-01-01 in chat: asked to sign the six records of PR #1062 and to merge and deploy it once CI is green, he answered yes"
 }
