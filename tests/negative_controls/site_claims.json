@@ -150,8 +150,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_review.py",
-     "old": "            self.claims.read(repository, data)\n",
-     "new": "            pass\n"
+     "old": "            if self.claims is None or not self.claims.read(repository, answer):\n",
+     "new": "            if True:\n"
     }
    ],
    "targets": [

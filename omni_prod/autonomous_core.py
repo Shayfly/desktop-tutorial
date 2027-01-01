@@ -942,6 +942,7 @@ class AutonomousProductEngine:
         # #335 (d), Michael 2026-11-13: a failure only the customer can fix (a fact the page needs and they never
         # gave) stops the repair rounds -- repairing could only invent it again. `missing_input` is set by the worker.
         self.needs_input = []
+        from .verification_verdict import NOT_REPAIRABLE       # verification_verdict imports this module
         missing_input = getattr(self, 'missing_input', None)
         out_of_time = getattr(self, 'out_of_time', None)
         before_polish = None      # the version whose only failures are the design critic's, taken once
@@ -962,8 +963,11 @@ class AutonomousProductEngine:
             if strat is not None and _strategy_step(self, strat, rounds, best_failures, report):
                 stop_reason = 'no_progress_same_failure'      # the customer's line: the same failure, round after round
                 break
+            if report.failures and all(f.acceptance_id in NOT_REPAIRABLE for f in report.failures):
+                stop_reason = 'not_verified'
+                break
             rounds += 1
-            failures = [f.__dict__ for f in report.failures]
+            failures = [f.__dict__ for f in report.failures if f.acceptance_id not in NOT_REPAIRABLE]
             if strat is not None and strat['switched'] is not None:
                 failures = _other_failures_first(failures, strat)
             if discarded_note:

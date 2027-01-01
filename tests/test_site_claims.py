@@ -139,3 +139,139 @@ class InTheBuild(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+UNREAD = {'findings': []}                                   # no `claims` and `plain`: the reading cannot be used
+READ = {'findings': [], 'claims': [], 'plain': [1]}
+
+
+class Answers:
+    """The model provider's double: each call takes the next answer; an exception is raised."""
+
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), 0
+
+    def complete_json(self, **kwargs):
+        self.calls += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class TheReadingIsAskedTwice(unittest.TestCase):
+    def read(self, *answers):
+        from omni_prod.product_review import ProductReviewExecutor
+        from omni_prod.site_content.render import PAGE
+        gateway = Answers(*answers)
+        review = ProductReviewExecutor(None, gateway=gateway)
+        review.claims = C.ClaimsReader(lambda html: ['שלום'], lambda: CUSTOMER)
+        _, meta = review._llm_findings({PAGE: '<p>שלום</p>'}, None)
+        return gateway.calls, review.claims.verdict('<p>שלום</p>'), meta['reviewer']
+
+    def test_an_unusable_reading_is_asked_for_once_more(self):
+        self.assertEqual(self.read(UNREAD, READ), (2, [], 'model'))
+        self.assertEqual(self.read(RuntimeError('down'), READ), (2, [], 'model'))
+
+    def test_a_usable_reading_is_asked_for_once_and_the_asking_stops_at_two(self):
+        self.assertEqual(self.read(READ), (1, [], 'model'))
+        self.assertEqual(self.read(UNREAD, UNREAD, READ), (2, None, 'model'))
+        self.assertEqual(self.read(UNREAD, RuntimeError('down'), READ), (2, None, 'model'))
+        self.assertEqual(self.read(RuntimeError('down'), RuntimeError('down'), READ), (2, None, 'unavailable'))
+
+    def test_a_budget_stop_and_a_reviewer_that_reads_no_facts_are_asked_once(self):
+        from omni_prod.model_policy import ModelPolicyViolation
+        from omni_prod.product_review import ProductReviewExecutor
+        self.assertEqual(self.read(ModelPolicyViolation('budget'), READ), (1, None, 'unavailable'))
+        gateway = Answers(RuntimeError('down'), READ)
+        ProductReviewExecutor(None, gateway=gateway)._llm_findings({}, None)
+        self.assertEqual(gateway.calls, 1)
+
+
+class APageThatWasNotReadIsNotRepaired(unittest.TestCase):
+    """The real page gate around a chain that passed, with a reader the reviewer never answered."""
+
+    def gate(self, reader=None, html=None):
+        import json
+        from omni_prod.autonomous_core import ExecutionReport
+        from omni_prod.site_content import full_page as FP
+        from tests.test_site_full_page import TheModification
+
+        class Passed:
+            def execute(self, **kwargs):
+                return ExecutionReport(True, (), '')
+        repo = TheModification().repo()
+        if html:
+            repo = {**repo, 'public/index.html': repo['public/index.html'].replace('</main>', html + '</main>')}
+        canon = json.loads(repo[FP.CANON_JSON])
+        reader = reader or C.ClaimsReader(lambda page: ['שלום'], lambda: CUSTOMER)
+        return FP.FullPageGate(Passed(), canon, {}, claims=reader), repo
+
+    def test_it_fails_as_not_verified_and_a_broken_page_still_fails_as_a_page(self):
+        gate, repo = self.gate()
+        report = gate.execute(repository=repo, spec=None)
+        self.assertFalse(report.passed)
+        self.assertEqual([f.acceptance_id for f in report.failures], ['gate-FULL_PAGE_UNVERIFIED'])
+        gate, repo = self.gate(html='<p>הנחה של 30%</p>')
+        ids = [f.acceptance_id for f in gate.execute(repository=repo, spec=None).failures]
+        self.assertEqual(sorted(set(ids)), ['gate-FULL_PAGE', 'gate-FULL_PAGE_UNVERIFIED'])
+
+    def test_a_page_too_long_to_read_is_the_pages_own_fault(self):
+        gate, repo = self.gate(C.ClaimsReader(lambda page: ['א' * (C.TEXT_MAX + 1)], lambda: CUSTOMER))
+        report = gate.execute(repository=repo, spec=None)
+        self.assertEqual([f.acceptance_id for f in report.failures], ['gate-FULL_PAGE'])
+        self.assertIn('shorten it', report.failures[0].message)
+
+    def build(self, gate, repo):
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        from omni_prod.product_spec import ProductSpec
+        from omni_prod.repository_patch import parse_patch
+        from tests.test_site_full_page import PROMPT, ThePlatformsFiles
+        spec = ThePlatformsFiles().installed().architect.create_spec(PROMPT)
+        self.assertIsInstance(spec, ProductSpec)
+        asked = []
+
+        class Repairer:
+            def repair(self, **kwargs):
+                asked.append([f['acceptance_id'] for f in kwargs['failures']])
+                return None
+
+        class Same:
+            def create_spec(self, prompt, *a, **k):
+                return spec
+
+            def generate(self, spec):
+                return parse_patch({'files': [{'path': k, 'content': v} for k, v in repo.items()]})
+        engine = AutonomousProductEngine(architect=Same(), generator=Same(), repairer=Repairer(), executor=gate,
+                                         max_repair_rounds=2)
+        return engine.build(PROMPT), asked
+
+    def test_the_build_asks_no_repair_of_the_page(self):
+        result, asked = self.build(*self.gate())
+        self.assertEqual((result.status, result.stop_reason, asked), ('failed', 'not_verified', []))
+
+    def test_the_build_repairs_a_broken_page_and_never_hands_over_the_unread_facts(self):
+        result, asked = self.build(*self.gate(html='<p>הנחה של 30%</p>'))
+        self.assertTrue(asked)
+        self.assertEqual({i for ids in asked for i in ids} - {'NO_PROGRESS'}, {'gate-FULL_PAGE'})
+
+    def test_a_change_asks_no_repair_of_the_page_either(self):
+        from omni_prod.modifier_engine import run_free_repair
+        from tests.test_site_full_page import PROMPT, ThePlatformsFiles
+        gate, repo = self.gate()
+        spec = ThePlatformsFiles().installed().architect.create_spec(PROMPT)
+
+        def asked(first):
+            seen = []
+
+            class Repairer:
+                def repair(self, **kwargs):
+                    seen.append([f['acceptance_id'] for f in kwargs['failures']])
+                    return None
+            from types import SimpleNamespace
+            assessment = SimpleNamespace(acceptance_ids=(first,), reason='x', category='system_bug')
+            run_free_repair(spec=spec, repository=repo, assessment=assessment, followup='x', repairer=Repairer(),
+                            executor=gate)
+            return seen
+        self.assertEqual(len(asked('gate-FULL_PAGE')), 1)
+        self.assertEqual(asked('gate-FULL_PAGE_UNVERIFIED'), [])

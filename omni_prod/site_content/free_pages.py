@@ -489,7 +489,7 @@ class SiteClaims(C.ClaimsReader):
         return super().extend({R.PAGE: whole(repository, self.canon)}, system, user, max_tokens)
 
     def read(self, repository, answer):
-        super().read({R.PAGE: whole(repository, self.canon)}, answer)
+        return super().read({R.PAGE: whole(repository, self.canon)}, answer)
 
 
 # ---- the browser -------------------------------------------------------------------------------------------------------------

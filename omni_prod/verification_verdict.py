@@ -19,6 +19,10 @@ from .autonomous_core import AcceptanceFailure, ExecutionReport
 
 NO_CHECKS = 'NO_CHECKS'
 UNVERIFIED = 'UNVERIFIED'
+# a free design page whose facts were not read (site_content/full_page.py): nothing in the product is wrong, so these are
+# never handed to a repairer; a report that holds only them ends the loop as not verified
+NOT_VERIFIED_ID = 'gate-FULL_PAGE_UNVERIFIED'
+NOT_REPAIRABLE = frozenset({NOT_VERIFIED_ID})
 
 
 def control_exceptions() -> tuple[type[BaseException], ...]:

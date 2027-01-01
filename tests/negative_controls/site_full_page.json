@@ -1536,6 +1536,125 @@
    "mutations": [{"file": "docs/design/samples/site-engine-sample.html", "old": "clamp(2.6rem,9.5vw,8.5rem)", "new": "clamp(2.6rem,13vw,12rem)"}],
    "targets": ["tests/test_site_full_page.py::TheControlsPressed::test_the_phone_number_fits_every_width_in_a_wider_fallback_font"],
    "expect_failed": ["test_the_phone_number_fits_every_width_in_a_wider_fallback_font"]
+  },
+  {
+   "id": "FB12",
+   "what": "an unusable reading is not asked for again",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "for attempt in (1, 2):",
+     "new": "for attempt in (1,):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::TheReadingIsAskedTwice::test_an_unusable_reading_is_asked_for_once_more"
+   ],
+   "expect_failed": [
+    "test_an_unusable_reading_is_asked_for_once_more"
+   ]
+  },
+  {
+   "id": "FB13",
+   "what": "the reading is asked for a third time",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "for attempt in (1, 2):",
+     "new": "for attempt in (1, 2, 3):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::TheReadingIsAskedTwice::test_a_usable_reading_is_asked_for_once_and_the_asking_stops_at_two"
+   ],
+   "expect_failed": [
+    "test_a_usable_reading_is_asked_for_once_and_the_asking_stops_at_two"
+   ]
+  },
+  {
+   "id": "FB14",
+   "what": "an unread page is a page finding",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "'nothing in the page is to be changed') if f == NOT_READ",
+     "new": "'nothing in the page is to be changed') if False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_it_fails_as_not_verified_and_a_broken_page_still_fails_as_a_page"
+   ],
+   "expect_failed": [
+    "test_it_fails_as_not_verified_and_a_broken_page_still_fails_as_a_page"
+   ]
+  },
+  {
+   "id": "FB15",
+   "what": "the build asks a repair of a page that was only not read",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "if report.failures and all(f.acceptance_id in NOT_REPAIRABLE for f in report.failures):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_the_build_asks_no_repair_of_the_page"
+   ],
+   "expect_failed": [
+    "test_the_build_asks_no_repair_of_the_page"
+   ]
+  },
+  {
+   "id": "FB16",
+   "what": "the unread facts are handed to the repairer with the real findings",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "failures = [f.__dict__ for f in report.failures if f.acceptance_id not in NOT_REPAIRABLE]",
+     "new": "failures = [f.__dict__ for f in report.failures]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_the_build_repairs_a_broken_page_and_never_hands_over_the_unread_facts"
+   ],
+   "expect_failed": [
+    "test_the_build_repairs_a_broken_page_and_never_hands_over_the_unread_facts"
+   ]
+  },
+  {
+   "id": "FB17",
+   "what": "a change asks a repair of a page that was only not read",
+   "mutations": [
+    {
+     "file": "omni_prod/modifier_engine.py",
+     "old": "if failures and all(",
+     "new": "if False and all("
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_a_change_asks_no_repair_of_the_page_either"
+   ],
+   "expect_failed": [
+    "test_a_change_asks_no_repair_of_the_page_either"
+   ]
+  },
+  {
+   "id": "FB18",
+   "what": "a page too long to read is called not verified",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if report.passed and self.claims.too_long(html):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_a_page_too_long_to_read_is_the_pages_own_fault"
+   ],
+   "expect_failed": [
+    "test_a_page_too_long_to_read_is_the_pages_own_fault"
+   ]
   }
  ]
 }

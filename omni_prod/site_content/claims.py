@@ -162,11 +162,15 @@ class ClaimsReader:
         payload['customer_words'] = self.customer_of()
         return system + SYSTEM, json.dumps(payload, ensure_ascii=False), max(max_tokens, MAX_TOKENS)
 
-    def read(self, repository: dict, answer) -> None:
+    def too_long(self, html: str) -> bool:
+        return not self._fits(self.texts_of(html))
+
+    def read(self, repository: dict, answer) -> bool:
+        """True when this answer could not be used and another reading of the same page may be."""
         from .render import PAGE
         html = repository.get(PAGE)
         if not isinstance(html, str):
-            return
+            return False
         blocks = self.texts_of(html)
         if self._fits(blocks):
             why, findings = verify(answer, blocks, self.customer_of())
@@ -176,8 +180,9 @@ class ClaimsReader:
         if why:
             self.record['unreadable'] = [*self.record['unreadable'], why[:200]][-6:]
             _LOG.warning('SITE_CLAIMS_NOT_READ %s', why[:200])
-            return
+            return self._fits(blocks)
         self.verdicts[self._key(html)] = findings
+        return False
 
     def verdict(self, html: str):
         """The findings of this very page, or None when it was not read."""

@@ -36,6 +36,7 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 from ..browser_probe import BROWSER_PROFILE
+from ..verification_verdict import NOT_VERIFIED_ID
 from ..sandbox_script import staged_script
 from . import legal as LEGAL
 from . import same_value
@@ -50,6 +51,7 @@ CANON_JSON = 'content/full_page.json'
 MARKER_TEXT = json.dumps({'site_route': MANIFEST_ROUTE}) + '\n'
 REQUIREMENT = 'FULL-PAGE-RULES'
 GATE_ID = 'gate-FULL_PAGE'
+NOT_READ = 'the facts the page states could not be checked against the customer\'s words'
 # blocking on this route whatever OMNI_VISUAL_QA_ENFORCE says (visual_qa.RULES); every other build is as it was
 VISUAL_ENFORCED = frozenset({'no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap', 'header_covered',
                              'unlabelled_field', 'unnamed_control', 'rtl_mismatch'})
@@ -1223,6 +1225,7 @@ class FullPageGate:
         findings = [f'{p} is written by the platform and was changed' for p, texts in sorted(allowed.items())
                     if repository.get(p) not in texts]
         findings += check(repository, self.canon, self.platform_pictures() if self.platform_pictures else None)
+        weak = []
         from .render import PAGE
         html = repository.get(PAGE)
         if self.canon.get('pages'):           # what is judged once for the whole site reads every page
@@ -1241,8 +1244,10 @@ class FullPageGate:
         if not findings:
             return report
         _LOG.warning('SITE_FULL_PAGE_GATE findings=%s first=%s', len(findings), findings[0][:200])
-        failures = tuple(AcceptanceFailure(GATE_ID, f, 'change public/index.html') for f in findings[:MAX_FINDINGS])
-        failures += tuple(AcceptanceFailure(GATE_ID, w, 'change public/index.html') for w in getattr(self, 'weak', [])[:2])
+        failures = tuple(AcceptanceFailure(NOT_VERIFIED_ID, f, 'nothing in the page is to be changed') if f == NOT_READ
+                         else AcceptanceFailure(GATE_ID, f, 'change public/index.html') for f in findings[:MAX_FINDINGS])
+        if any(f != NOT_READ for f in findings):      # advice alone never sends a page that only was not read back to be changed
+            failures += tuple(AcceptanceFailure(GATE_ID, w, 'change public/index.html') for w in getattr(self, 'weak', [])[:2])
         if self.canon.get('pages'):
             from . import free_pages
             failures = free_pages.hinted(self.canon, failures)
@@ -1259,6 +1264,8 @@ class FullPageGate:
         self.record['claims'] = {**self.claims.record,
                                  **({'status': 'NOT_READ'} if verdict is None else {'status': 'READ', 'findings': verdict})}
         if verdict is None:
+            if report.passed and self.claims.too_long(html):       # the page's own fault: a shorter page can be read
+                return ['the page holds more text than can be read, so its facts could not be checked: shorten it']
             return ['the facts the page states could not be checked against the customer\'s words'] if report.passed else []
         return list(verdict)
 
@@ -1649,7 +1656,9 @@ CUT_JS = r"""(width) => { const out = [];
   return out.slice(0, 4); }"""
 # text against what is painted behind it (WCAG's ratio). Text over a picture or a gradient is not measured here: the look
 # review judges it. Under 3:1 refuses; from 3 to 4.5 on text of normal size is advice.
-CONTRAST_JS = r"""() => { const low = [], weak = [];
+# What is painted behind a text is not always an ancestor's background (a dark sibling or ::before layer, a fixed photo, an
+# outline), so a text the styles call unreadable is only a candidate: PROBE_SCRIPT scrolls it into view and measures it (PAINTED_JS).
+CONTRAST_JS = r"""() => { const low = [], weak = []; let k = 0;
   const pixel = document.createElement('canvas'); pixel.width = pixel.height = 1;
   const ctx = pixel.getContext('2d', {willReadFrequently: true});
   const rgba = (css) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1);
