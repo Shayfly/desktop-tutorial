@@ -66,6 +66,23 @@ _SYSTEM = (
 )
 
 
+# The free design page only (worker_tasks._install_agentic_repair): a repair is not a redesign (the owner, 2027-01-01).
+_PRESERVE = (
+    '\nThis page is a free design and a repair must not flatten it. Change only what a finding needs: the element or CSS '
+    'rule it names (the finding carries the selector and the measured value when the check has them, and "css_rules" '
+    'the page\'s own rules for it). Never delete or simplify a section, a picture, a drawing, an animation, a transition '
+    'or the type scale to make a check pass: fix the cause (low contrast: change the colour; overflow: fix the width). '
+    'If a finding can only be met by removing something, name it in the submit note. A long file is read in parts: '
+    'add "offset": <characters to skip> to a read.'
+)
+_LOOK_SYSTEM = (
+    'You are shown screenshots (desktop, then mobile) of a web page that failed some checks and will now be repaired. '
+    'Answer ONE JSON object {"keep": ["<what in this design the repair must not lose>", ...]}: at most 10 short points '
+    'about layout, colour, type, pictures and motion that you see. Nothing else.'
+)
+_LOOK_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['keep'],
+                'properties': {'keep': {'type': 'array', 'items': {'type': 'string'}}}}
+
 _STR = {'type': 'string'}
 _EDITS = {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['path', 'old', 'new'],
                                      'properties': {'path': _STR, 'old': _STR, 'new': _STR}}}
@@ -88,12 +105,21 @@ ACTION_SCHEMA = {'anyOf': [
     _one('submit', [], note=_STR, edits=_EDITS, files=_FILES),
 ]}
 
+# ... and on the free page a read may start in the middle of a file
+_OFFSET_SCHEMA = {'anyOf': [
+    _one('read', ['paths'], paths={'type': 'array', 'items': _STR}, offset={'type': 'integer'}),
+    *ACTION_SCHEMA['anyOf'][1:],
+]}
+
 # A rejected answer is told back to the model, which then answers again; two in a row end the round (bounded, loud).
 MAX_CONSECUTIVE_REJECTED = 2
 
 
 class AgenticRepairAgent:
     """Drop-in for RepairAgent.repair(spec=, repo_summary=, failures=)."""
+
+    preserve_design = False      # a free design page: keep the design, read long files in parts
+    screenshots = None           # OMNI_SITE_DESIGN_SAFE_REPAIR: (repository) -> pictures of exactly that version, or ()
 
     def __init__(self, gateway, *, fallback, max_steps: int | None = None):
         self.gateway = gateway
@@ -118,8 +144,11 @@ class AgenticRepairAgent:
 
     # -------------------------------------------------------------- tools
     @staticmethod
-    def _read(work: dict, paths) -> dict:
+    def _read(work: dict, paths, offset=None) -> dict:
+        """`offset` None: the read as it always was. A number (the free page): from there, and a cut text says where
+        to read on."""
         out, used = {}, 0
+        start = max(0, offset) if type(offset) is int else 0
         for p in [str(x) for x in (paths or [])][:8]:
             text = work.get(p)
             if text is None:
@@ -129,7 +158,10 @@ class AgenticRepairAgent:
             if room <= 0:
                 out[p] = '<not shown: read limit for this step reached; read it in the next step>'
                 continue
-            out[p] = text if len(text) <= room else text[:room] + '\n<... truncated ...>'
+            whole, text = len(text), text[start:]
+            more = (f'\n<... truncated at {start + room} of {whole} characters: read again with "offset": {start + room} '
+                    '...>' if offset is not None else '\n<... truncated ...>')
+            out[p] = text if len(text) <= room else text[:room] + more
             used += len(out[p])
         return {'files': out}
 
@@ -185,11 +217,41 @@ class AgenticRepairAgent:
         return {'clean': not report.blocking,
                 'problems': [f'{f.check}: {f.where()} {f.message} (fix: {f.fix})' for f in report.blocking[:12]]}
 
+    def _look(self, base: dict, failures: list[dict]) -> list[dict]:
+        """Once a build, one call with the screenshots of exactly this version: what the repair must keep, as one more
+        entry the repairer is told. No screenshots or no answer: none, and the trace says so."""
+        if self.screenshots is None:
+            return []
+        images = self.screenshots(base)
+        if not images:
+            self.trace.append({'look': 'no screenshot of this version'})
+            return []
+        seen_by, self.screenshots = self.screenshots, None
+        try:
+            data = self.gateway.complete_json(system=_LOOK_SYSTEM, user=json.dumps({'failures': failures[:20]},
+                                              ensure_ascii=False), max_tokens=2000, images=tuple(images),
+                                              schema=_LOOK_SCHEMA)
+            keep = [str(x)[:200] for x in data['keep'][:10]]
+        except (BuildCancelled, BuildDeadline):
+            self.screenshots = seen_by
+            raise
+        except Exception as exc:
+            self.trace.append({'look': 'failed', 'error': f'{type(exc).__name__}: {exc}'[:200]})
+            return []
+        self.trace.append({'look': 'seen', 'pictures': len(images), 'keep': len(keep)})
+        return [{'acceptance_id': 'KEEP_DESIGN', 'message': 'Keep, as seen in the screenshots: ' + '; '.join(keep),
+                 'evidence': ''}] if keep else []
+
     # -------------------------------------------------------------- loop
     def repair(self, *, spec, repo_summary: dict, failures: list[dict]):
         base = repo_summary.get('_repository') if isinstance(repo_summary, dict) else None
         if not isinstance(base, dict) or not base:
             return self.fallback.repair(spec=spec, repo_summary=repo_summary, failures=failures)
+        if self.preserve_design:
+            from .site_content.design_loss import rules_for
+            failures = [{**f, 'css_rules': rules} if (rules := rules_for(base, f.get('message', ''))) else f
+                        for f in failures]
+            failures += self._look(base, failures)
         work = dict(base)
         history: list[dict] = []
         submitted = False
@@ -210,6 +272,8 @@ class AgenticRepairAgent:
                 user, cache_breaks = step_prompt(payload)
                 kwargs = dict(system=_SYSTEM, user=user, max_tokens=32000,
                               schema=ACTION_SCHEMA)
+                if self.preserve_design:
+                    kwargs.update(system=_SYSTEM + _PRESERVE, schema=_OFFSET_SCHEMA)
                 kwargs.update(self._step_kwargs())
                 if getattr(self.gateway, 'accepts_cache_breaks', False):
                     kwargs['cache_breaks'] = cache_breaks
@@ -238,7 +302,8 @@ class AgenticRepairAgent:
             rejected_in_a_row = 0
             action = str((data or {}).get('action', '')).lower() if isinstance(data, dict) else ''
             if action == 'read':
-                result = self._read(work, data.get('paths'))
+                result = self._read(work, data.get('paths'),
+                                    (data.get('offset') or 0) if self.preserve_design else None)
             elif action == 'search':
                 result = self._search(work, data.get('pattern'))
             elif action == 'edit':
@@ -265,6 +330,8 @@ class AgenticRepairAgent:
                                                                    else '')[:600], 'then': 'fallback'})
         if not changed:
             # Nothing usable from the agent: the classic one-shot repair answers this round.
+            if self.preserve_design:
+                failures = failures + [{'acceptance_id': 'KEEP_DESIGN', 'message': _PRESERVE.strip(), 'evidence': ''}]
             return self.fallback.repair(spec=spec, repo_summary=repo_summary, failures=failures)
         self.trace.append({'result': 'submitted' if submitted else 'steps_exhausted', 'files': [c['path'] for c in changed]})
         return parse_patch({'files': changed})
