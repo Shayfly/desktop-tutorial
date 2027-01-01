@@ -1,6 +1,7 @@
 """scripts/blind_design_test.py: the real catalog, the real model_gateway.OpenAICompatibleGateway and the real crew
 constants; only the HTTP transport (urlopen) is doubled. No model is called and no money is spent."""
 import io
+import datetime
 import json
 import pathlib
 import random
@@ -130,6 +131,10 @@ def test_dry_run_prints_the_worst_case_as_information_and_spends_nothing(tmp_pat
         raise AssertionError('a request was sent')
     monkeypatch.setattr('urllib.request.urlopen', no_http)
     monkeypatch.chdir(tmp_path)
+    # the worst case below is that of one day's price rows (Gemini 3.8 Flash doubled on 2027-01-01)
+    from omni_prod.intelligence import prices
+    real = prices._day
+    monkeypatch.setattr(prices, '_day', lambda when: real(datetime.date(2026, 12, 31) if when is None else when))
     lines = []
     rc = bdt.main(['--mode', 'dry-run'], env={}, out=lines.append)
     text = '\n'.join(lines)
