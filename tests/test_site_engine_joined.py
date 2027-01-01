@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import test_led_conversation as L  # noqa: E402
 import test_site_reading as S  # noqa: E402
 
-from omni_prod import autonomous_agents as AA, discovery as d, worker_tasks as W  # noqa: E402
+from omni_prod import discovery as d, worker_tasks as W  # noqa: E402
 from omni_prod import build_announcement as BA
 from omni_prod.memory_adapters import MemoryArtifactStore  # noqa: E402
 from omni_prod.pricing import OWNER_ACCOUNT_ID  # noqa: E402
@@ -40,6 +40,7 @@ from omni_prod.site_content import crew_stage as CS  # noqa: E402
 from omni_prod.site_content import design_brief as DB  # noqa: E402
 from omni_prod.site_content import estimate as E  # noqa: E402
 from omni_prod.site_content import full_page as FP  # noqa: E402
+from omni_prod.site_content import free_page_skills as FPK  # noqa: E402
 from omni_prod.site_content.agents import SiteRenderDefect  # noqa: E402
 from omni_prod.site_content import reading as SR  # noqa: E402
 from tests import test_site_content_engine as CE  # noqa: E402
@@ -53,6 +54,9 @@ ENGINE = {k: ART_ENV[k] for k in ('OMNI_SITE_ART', 'OMNI_GOOGLE_IMAGE_MAXIMUM_US
                                   'OMNI_GOOGLE_IMAGE_MODEL', 'OMNI_GOOGLE_IMAGE_COMMERCIAL_USE', 'OMNI_ZERO_COST_MODE',
                                   'OMNI_ALLOW_EXTERNAL_FALLBACK')}
 SECTIONS = [('top', 'הפתיח'), ('boat', 'מהסירה'), ('grill', 'על הפחמים'), ('evening', 'ערב על המזח'), ('come', 'להגיע')]
+LAYOUTS = ('one picture across the whole width with the name set low on it', 'a narrow column of text beside a tall picture that runs off the edge',
+           'a list of dishes with prices, the picture of the dish beside it', 'two tall pictures and one wide, no text between them',
+           'one short line of address in large type and the form under it')
 SEEN = ['על הפחמים', 'ערב על המזח', 'דניס שלם על הפחמים']       # words of the page, as the look quotes them
 SIZES = {'16:9': (1376, 768), '4:3': (1200, 896), '1:1': (1024, 1024), '3:4': (896, 1200)}
 WIDE = (2752, 1536)
@@ -93,6 +97,9 @@ def brief() -> dict:
                            'why': 'תפריט צדדי משאיר את התמונות על כל הרוחב ומוביל ישר למנות'},
             'motion': {'intent': 'כל מנה מביאה את התמונה שלה כשקוראים עליה',
                        'moments': [{'where': 'grill', 'what': 'תמונת המנה מתחלפת עם הקריאה'}]},
+            'first_screen': 'The laid pier fills the whole width and runs off both edges; the name stands large and low at the start side, the button under it',
+            'composition': [{'where': i, 'layout': how} for (i, _), how in zip(SECTIONS, LAYOUTS)],
+            'type_scale': {'headline': [40, 72], 'heading': [24, 40], 'body': [16, 16], 'small': [14, 14]},
             'components': [{'id': 'reserve', 'name': 'מגירת הזמנה', 'job': 'שליחת בקשה לשולחן בוואטסאפ', 'binds': 'contact_whatsapp'}],
             'art_direction': 'warm evening photography on a stone pier, low golden sun from the side, 35mm lens, deep sea and sand grading',
             'assets': plan(),
@@ -200,7 +207,7 @@ class Model(F.Provider):
             answer = copy.deepcopy(brief())
             answer['palette'].update(json.loads(kw['user']).get('locked_colours') or {})
             return answer
-        if kw['system'].startswith(AA._GENERATOR_BASE):
+        if kw['system'] == FPK.writer_prompt():          # the free page's own writer, never the general generator
             Model.log.append({'role': 'generator', 'user': kw['user']})
             return {'files': [{'path': 'public/index.html', 'content': page_from(kw['user'])}]}
         answer = super().complete_json(**kw)

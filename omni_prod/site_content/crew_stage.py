@@ -102,6 +102,23 @@ def stated_colours(prompt: str) -> dict:
                                            palette_category=category, prompt=prompt))
 
 
+def palette_source(prompt: str) -> str:
+    """Who chose the colours of the approved Design line: 'customer', 'logo' (the kit's own colours, brand_logo.palette.colours_clause) or
+    'platform' (vertical_palettes.design_colours). A line that says none of them is read as the customer's: nothing of his is lost."""
+    line = next((x for x in approved_block(prompt).split('\n') if x.startswith('Design: ')), '')
+    if 'requested colour description' in line:
+        return 'customer'
+    if 'taken from the logo)' in line:
+        return 'logo'
+    return 'platform' if 'the customer stated no colour' in line else 'customer'
+
+
+def engine_locked(prompt: str) -> dict:
+    """The colours a free page keeps: only what the customer stated. Root cause (2027-01-01): the Design line writes four colours also when
+    148AI chose them, stated_colours() reads any four as stated, and the director was ordered to keep the platform's own guess."""
+    return stated_colours(prompt) if palette_source(prompt) == 'customer' else {}
+
+
 def starting_point(contract: dict | None, prompt: str) -> dict:
     """The Design line's colours and fonts as the director's starting point (a guess to leave, never the answer)."""
     if contract is None:
@@ -186,7 +203,8 @@ class CrewSpecArchitect:
             sheet = Fx.fact_sheet(approved)
             script = _script(approved)
             fixed = (screens if getattr(core, 'site_engine_art', None) is None else customer_screens)(approved)
-            locked = stated_colours(approved)
+            engine = getattr(core, 'site_engine_art', None) is not None
+            locked = (engine_locked if engine else stated_colours)(approved)
             start = starting_point(before, approved)
         except Exception as exc:
             record.update(status='failed', calls=director.calls, defect=f'{type(exc).__name__}: {exc}'[:500])
@@ -206,11 +224,11 @@ class CrewSpecArchitect:
             from .reading import SiteEngineNotConfigured
             raise SiteEngineNotConfigured(NOT_READ)
 
-        def check(candidate):
+        def check(candidate, composed=True):
             if art is not None:
                 return DB.validate_site(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
                                         functions=functions_of(sheet), language=director.language, site_pages=_site_pages(core),
-                                        **art.bounds())
+                                        composed=composed, **art.bounds())
             return DB.validate(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
                                profile=DB.CODE, language=director.language)
         record.update(locked_colours=locked, screens=fixed, rounds=director.rounds)
@@ -219,14 +237,15 @@ class CrewSpecArchitect:
             director.site_engine()
             record['schema'] = DB.SCHEMA2
             payload = build_site_payload(sheet, start=start, locked=locked, script=script, screens=fixed, functions=functions_of(sheet),
-                                         **art.bounds())
+                                         palette_source=palette_source(approved), **art.bounds())
+            record['palette_source'] = palette_source(approved)
             if _site_pages(core):          # one brief for the whole site: its pages are the approved ones
                 from . import free_pages
                 director.site_pages(_site_pages(core))
                 payload = free_pages.director_payload(payload, _site_pages(core))
             kept = art.stored_brief()                # a restarted worker: the brief it kept before its first picture, never asked again
             if kept is not None:
-                problems = check(kept)
+                problems = check(kept, composed=False)
                 if problems:
                     record.update(status='failed', calls=director.calls, problems=problems)
                     raise SiteRenderDefect(f'the design brief kept for this build no longer validates: {problems[:3]}')
@@ -253,6 +272,7 @@ class CrewSpecArchitect:
                       contract=contract['fingerprint'], gate_relocked=relocked,
                       replaced={'contract': before['fingerprint'] if before else None, 'rules_block': False},
                       **({'language_source': director.language_source} if director.language else {}),
+                      **({'composition_left_out': director.left_out} if director.left_out else {}),
                       **({'relock_skipped': skipped} if skipped else {}))
         if skipped:
             _LOG.warning('SITE_CREW_CODE_RELOCK_SKIPPED contract=%s: %s', contract['fingerprint'], skipped)
@@ -373,7 +393,7 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
     sheet = Fx.fact_sheet(approved)
     if engine_brief:           # its plan was judged when it was written; what the site lacks may read differently on the second run
         problems = DB.validate_site(stored, sheet=sheet, offered=offered, script=_script(approved), fixed_order=fixed,
-                                    locked=stated_colours(approved), functions=functions_of(sheet), min_pictures=0, need_logo=False,
+                                    locked=engine_locked(approved), functions=functions_of(sheet), min_pictures=0, need_logo=False,
                                     need_hero=False, language=True, site_pages=_site_pages(core))
     else:
         problems = DB.validate(stored, sheet=sheet, offered=offered, script=_script(approved), fixed_order=fixed,

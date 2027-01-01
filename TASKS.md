@@ -1,6 +1,7 @@
 # 148AI — Shared Tasks
 
 | ID | Owner | Status | Evidence |
+| FREE-PAGE-CREATIVE-AGENTS (owner 2027-01-01: the agents of the free page precise and top level; a new task to upgrade the results the customer sees) | Claude Code | Branch `claude/free-page-creative-agents`, no PR; no live build; deletion records unsigned | `STATUS.md` 2027-01-01; `tests/test_site_free_page_agents.py`; spec free_page_agents 13/13 |
 | SITE-LOGO-AND-HEADER (owner 2026-12-30: two defects of a live one-page build; a new task to upgrade the results the customer sees) | Claude Code | Branch `claude/site-logo-and-header`, PR #1062 not merged; declarations signed in `docs/identity/`; no live build | `STATUS.md` 2026-12-30; `tests/test_site_logo_and_header.py` |
 | SITE-ENGINE-JOIN (website engine stage 1 joined; a new task to upgrade the results the customer sees) | Claude Code | Branch `claude/free-site-engine`, no PR; flags off by default; records unsigned; no paid build; control plan over the 284 s cap at 51 shards (owner decides) | STATUS.md top section; `tests/test_site_engine_joined.py`; spec site_engine_joined 5/5 |
 | FREE-PAGE-WHATSAPP-FORM (the free page's contact form lost what the visitor typed; a new task to upgrade the results the customer sees, own session) | Claude Code | Branch `claude/free-page-whatsapp-form` PR #1086, review fixes pushed | `tests/test_site_full_page.py` · spec site_form_script 10/10 |

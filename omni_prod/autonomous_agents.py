@@ -224,10 +224,18 @@ class GeneratorAgent:
     def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):
         self.gateway = gateway
         self.skills = skills if skills is not None else SkillContext(observing=False)   # no shared context: the old prompt
+        # The free page's own writer (site_content.full_page.install sets it, for that build only): an object with
+        # writer_prompt() and selection(kind). None: the general generator's prompt, as for every other product.
+        self.page_prompt = None
+    def _system(self) -> str:
+        if self.page_prompt is None:
+            return self.skills.system('generator', _GENERATOR_BASE, _GENERATOR_SYSTEM)
+        self.skills.record_page(self.page_prompt.selection(self.skills.kind))
+        return self.page_prompt.writer_prompt()
     def generate(self, spec: ProductSpec) -> tuple:
         self.skills.observe_spec(spec)
         data = self.gateway.complete_json(
-            system=self.skills.system('generator', _GENERATOR_BASE, _GENERATOR_SYSTEM),
+            system=self._system(),
             user=json.dumps(spec.to_dict(), ensure_ascii=False),
             # Rehearsal 37840698696: with the quality skills the code is longer
             # and 12k output tokens truncated the JSON on every model.

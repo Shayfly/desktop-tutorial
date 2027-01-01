@@ -305,6 +305,14 @@ def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: li
 # components, the art direction every picture's prompt carries, and the PICTURE PLAN (`assets`).
 SITE_KEYS = ('schema', 'idea', 'quote', 'direction', 'palette', 'fonts', 'pages', 'navigation', 'motion', 'components', 'art_direction', 'assets',
              'signature', 'voice', 'not')
+# The composition of a free page (the owner, 2027-01-01): what the first screen shows, how each section is laid out, and the sizes. Asked of every
+# new brief (validate_site(composed=True)); a brief kept before they existed has none and stays valid.
+COMPOSITION_KEYS = ('first_screen', 'composition', 'type_scale')
+FIRST_SCREEN = (40, 480)
+LAYOUT_TEXT = (20, 280)
+TYPE_ROLES = ('headline', 'heading', 'body', 'small')
+HEADLINE_RATIO = 1.4           # the h1 against the h2 (skill.visual_hierarchy)
+PHONE_HEADLINE_MOST = 56       # a longer step cuts a Hebrew word on a 360px phone
 NAV_KINDS = ('bar', 'side', 'drawer', 'none')
 ASSET_KINDS = ('image', 'logo')
 ASSET_ROLES = ('hero', 'symbol', 'story', 'picture')        # 'symbol' is the logo's role (site_art.py); the share scene is derived from the hero
@@ -405,10 +413,55 @@ def site_sections(brief: dict) -> list[dict]:
     return out
 
 
+def _check_composition(brief: dict, sections: set, out: list, *, asked: bool) -> None:
+    """`first_screen`, `composition` and `type_scale`. Every problem's path starts with its key, so a caller can leave out the one key
+    that is still wrong after the correction (art_director.ArtDirector.direct) and build from the rest."""
+    from ..g_apple.contract import TYPE_PX
+    for key in COMPOSITION_KEYS:
+        if asked and key not in brief:
+            out.append(_problem(key, 'SCHEMA_SHAPE', f'missing {key!r}'))
+    if 'first_screen' in brief:
+        _text('first_screen', brief['first_screen'], FIRST_SCREEN, out)
+    if 'composition' in brief:
+        rows = brief['composition']
+        if not isinstance(rows, list) or not rows:
+            out.append(_problem('composition', 'SCHEMA_SHAPE', 'a list of {"where", "layout"}, one for each section'))
+        else:
+            said: list = []
+            for i, row in enumerate(rows):
+                if _exact(f'composition[{i}]', row, ('where', 'layout'), out):
+                    said.append(row['where'])
+                    _text(f'composition[{i}].layout', row['layout'], LAYOUT_TEXT, out)
+            if sorted(map(str, said)) != sorted(map(str, sections)):
+                out.append(_problem('composition', 'COMPOSITION_SECTIONS', f'each section once: {sorted(map(str, sections))}'))
+            layouts = [squash(str(row.get('layout'))) for row in rows if isinstance(row, dict)]
+            if len(set(layouts)) != len(layouts):
+                out.append(_problem('composition', 'COMPOSITION_REPEATED', 'two sections have the same layout: each has its own'))
+    if 'type_scale' in brief:
+        scale = brief['type_scale']
+        if not _exact('type_scale', scale, TYPE_ROLES, out):
+            return
+        for role in TYPE_ROLES:
+            pair = scale[role]
+            if (not isinstance(pair, list) or len(pair) != 2 or any(isinstance(n, bool) or n not in TYPE_PX for n in pair)
+                    or pair[0] > pair[1]):
+                out.append(_problem(f'type_scale.{role}', 'SCHEMA_SHAPE', f'[phone, desktop], each one of {list(TYPE_PX)}, the phone not larger'))
+                return
+        for at, where in enumerate(('phone', 'desktop')):
+            if scale['headline'][at] < HEADLINE_RATIO * scale['heading'][at]:
+                out.append(_problem('type_scale.headline', 'HEADLINE_WEAK', f'{where}: the headline is at least {HEADLINE_RATIO} times the heading'))
+            if scale['heading'][at] <= scale['body'][at]:
+                out.append(_problem('type_scale.heading', 'HEADING_WEAK', f'{where}: the heading is larger than the text'))
+        if scale['headline'][0] > PHONE_HEADLINE_MOST:
+            out.append(_problem('type_scale.headline', 'HEADLINE_CUT', f'at most {PHONE_HEADLINE_MOST} on a phone: a long word would be cut'))
+        if scale['body'][0] < 16:
+            out.append(_problem('type_scale.body', 'TEXT_SMALL', 'running text is at least 16'))
+
+
 def validate_site(brief, *, sheet, offered: dict | None, script: str, fixed_order: list[str] | None = None, locked: dict | None = None,
                   functions=(), min_pictures: int = MIN_PICTURES, no_pictures: bool = False, need_logo: bool = True, need_hero: bool = True,
                   site_pages: tuple = (),
-                  language: bool = False) -> list[dict]:
+                  language: bool = False, composed: bool = False) -> list[dict]:
     """[] when the /2 brief is valid, else every problem found as {path, code, why}. The look, the quote and the screens are judged by validate()
     itself on the /1 view of the brief (one place holds those rules). `functions`: the ids a component may bind (the platform's own abilities,
     never the designer's). `min_pictures`: pictures the plan must hold (0 when the customer refused pictures or gave their own). `need_logo` /
@@ -419,6 +472,7 @@ def validate_site(brief, *, sheet, offered: dict | None, script: str, fixed_orde
     if brief.get('schema') != SCHEMA2:
         out.append(_problem('schema', 'SCHEMA_VERSION', f'schema must be {SCHEMA2!r}'))
     known = (*SITE_KEYS, 'language', 'language_values') if language else SITE_KEYS
+    known = (*known, *COMPOSITION_KEYS)
     for k in sorted(set(brief) - set(known)):
         out.append(_problem(k, 'SCHEMA_SHAPE', f'unknown key {k!r} (allowed: {list(SITE_KEYS)})'))
     for k in SITE_KEYS:
@@ -448,6 +502,7 @@ def validate_site(brief, *, sheet, offered: dict | None, script: str, fixed_orde
                 for i, s in enumerate(sections):
                     if _exact(f'pages[0].sections[{i}]', s, ('id', 'name', 'job'), out):
                         _slug(f'pages[0].sections[{i}].id', s['id'], out, section_ids)
+    _check_composition(brief, section_ids, out, asked=composed)
     view = {k: brief.get(k) for k in ('idea', 'quote', 'direction', 'palette', 'fonts', 'signature', 'voice', 'not', 'language', 'language_values')
             if k in brief}
     view['schema'] = SCHEMA

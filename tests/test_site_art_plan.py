@@ -66,6 +66,8 @@ Design: style warm; primary colour #0b4f6c; palette #0b4f6c, #f4e3c1; requested 
 Logo: a text logo with the product name in the header.
 """ + SEM.encode_site([])      # the request was read on the approval screen: an engine build is approved with its reading
 
+LAYOUTS = ['one picture across the whole width, the headline low on it', 'a list of dishes at the start side, one tall picture at the end side',
+           'three uneven pictures hung like a catch on a rope', 'a narrow column of text in a lot of space', 'one line of large type and two buttons']
 SECTION_IDS = ['hero', 'dishes', 'catch', 'story', 'contact']
 # (role, subject, ratio, section, the customer's words)
 PLAN = [
@@ -118,6 +120,9 @@ def brief2(n: int = 30, **changes) -> dict:
                             'why': 'מסעדה עם דף אחד צריכה שני קיצורים בלבד, למנות ולהזמנה'},
              'motion': {'intent': 'גל עדין שמלווה את הגלילה ומזכיר את הים',
                         'moments': [{'where': 'hero', 'what': 'התמונה הראשית נחשפת לאט כמו עלייה מהמים'}]},
+             'first_screen': 'The grilled fish fills the width and runs off the lower edge; the headline stands above the water line, the button beside it',
+             'composition': [{'where': i, 'layout': how} for i, how in zip(SECTION_IDS, LAYOUTS)],
+             'type_scale': {'headline': [40, 72], 'heading': [24, 40], 'body': [16, 20], 'small': [14, 14]},
              'components': [{'id': 'call', 'name': 'כפתור הזמנה', 'job': 'שיחה ישירה להזמנת שולחן', 'binds': 'call'},
                             {'id': 'catch', 'name': 'לוח הדגה', 'job': 'מציג את שמות הדגים של היום', 'binds': None}],
              'art_direction': 'warm editorial food photography, low morning sun from the left, 50mm lens, sea blue and sand colour grading',

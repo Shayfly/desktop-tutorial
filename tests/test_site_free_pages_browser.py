@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import test_led_conversation as L  # noqa: E402
 import test_site_reading as S  # noqa: E402
 
-from omni_prod import autonomous_agents as AA, discovery as d  # noqa: E402
+from omni_prod import discovery as d  # noqa: E402
 from omni_prod.repository_assets import file_bytes  # noqa: E402
 from omni_prod.site_content import crew_review as CR  # noqa: E402
 from omni_prod.site_content import full_page as FP  # noqa: E402
@@ -166,7 +166,7 @@ class Model(J.Model):
             answer = copy.deepcopy(brief())
             answer['palette'].update(json.loads(kw['user']).get('locked_colours') or {})
             return answer
-        if kw['system'].startswith(AA._GENERATOR_BASE):
+        if kw['system'] == J.FPK.writer_prompt():
             asked = re.search(r'NOW write ONLY public/([a-z]+\.html)', kw['user'])
             name = asked.group(1) if asked else 'index.html'
             Model.log.append({'role': 'generator', 'user': kw['user'], 'file': name})

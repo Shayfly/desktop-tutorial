@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/art_director.py",
+ "deleted_sha256": "dbad0a26452e75bd39cb9bbefba8629ee009639de0edb9b8239d315c04a07327",
+ "reason": "build_site_payload gains palette_source, and the limits gain the two composition texts; nothing is removed.",
+ "pr": "claude/free-page-creative-agents",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "UNSIGNED: prepared by Claude Code, waits for the owner's signature"
+}

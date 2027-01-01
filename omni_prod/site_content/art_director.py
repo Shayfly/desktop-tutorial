@@ -122,6 +122,27 @@ SITE_SYSTEM = CODE_SYSTEM.replace('Return only the JSON object.', '') + (
     "other; alt: a short description in the customer's language; quote: the customer's own words it rests on, verbatim; ratio: one of "
     "choices.ratios; place: \"home/<section id>\" (the logo may be \"home/header\"); must: true only for the hero and the logo}. No person "
     "of the business, no face, no award, certificate, rating, sign or text, and nothing the customer did not say.\n"
+    "- `palette_source` says where starting_point's colours came from. 'platform': 148AI guessed them from the kind of business "
+    "and the customer never saw a reason for them; treat them as one option and choose the palette this idea needs. 'logo': they are the "
+    "colours of the customer's own logo, which stands in the header: the palette must sit beside it, in the same family or "
+    "a quiet ground for it. 'customer': the customer stated them, and locked_colours holds the ones that stay.\n"
+    "- `first_screen`: what a visitor sees before scrolling, described as a photographer would frame it: what is largest, where the "
+    "headline stands against the picture, where the name and the main action are, what is cut by the edge, and how it is "
+    "recomposed on a phone. Good, for a carpenter: 'One oak plank fills the width and runs off both edges; the headline sits low on "
+    "its start side in two lines, the phone button under it; on a phone the plank turns vertical and the headline stands "
+    "above it.' Bad: 'A hero with a headline, a subtitle and two buttons.'\n"
+    "- `composition` [{where, layout}]: every section id once, each with its own layout, different from its neighbours: its "
+    "columns or the lack of them, the size and crop of its pictures, its density, how it meets the section above. Alternate "
+    "full and quiet. Let the content choose the form: prices as a list, a place as a large picture, a process as real steps. "
+    "Good: 'A narrow column of prices at the start side, one tall picture of the coals at the end side that begins above the "
+    "section and runs off the edge.' Bad: 'Three cards with an icon, a title and a text.'\n"
+    "- `type_scale` {headline, heading, body, small}: each [phone, desktop] in pixels, from choices.type_sizes. The headline is at least 1.4 "
+    "times the heading; be brave with the distance between them: [40, 72] over [16, 16] has a voice, [32, 32] over [24, 24] "
+    "has none. A quiet business may whisper with a small headline and much space: say so in first_screen.\n"
+    "- `motion`: ONE signature moment in the first screen that comes from the idea, then at most three quiet ones. Say what "
+    "moves, from where to where, and what it tells the visitor. Good: 'The net is drawn aside and the morning's catch is behind "
+    "it.' Bad: 'Elements fade in on scroll.'\n"
+    "- The test of the whole brief: change the business name to a competitor's. If the brief still fits, begin again from the customer's words.\n"
     "Return only the JSON object."
 )
 
@@ -240,22 +261,34 @@ def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, 
                       'not': ['what this product will not be', 'a second thing it will not be']}}
 
 
+PALETTE_SOURCES = ('customer', 'logo', 'platform')
+
+
 def build_site_payload(sheet, *, start: dict, locked: dict | None, script: str, screens: list[str] | None, functions, min_pictures: int,
-                       no_pictures: bool, need_logo: bool, need_hero: bool) -> dict:
+                       no_pictures: bool, need_logo: bool, need_hero: bool, palette_source: str = 'customer') -> dict:
     """What the director reads for the engine's brief /2: the code builder's payload, the platform's functions and the bounds of the picture plan."""
     out = build_code_payload(sheet, start=start, locked=locked, script=script, screens=screens)
+    if palette_source not in PALETTE_SOURCES:
+        raise ValueError(f'palette_source must be one of {PALETTE_SOURCES}, not {palette_source!r}')
+    from ..g_apple.contract import TYPE_PX
+    out['palette_source'] = palette_source
     out['functions'] = list(functions)
     out['picture_bounds'] = {'min_pictures': 0 if no_pictures else min_pictures, 'max_entries': DB.MAX_ASSETS, 'need_logo': need_logo,
                              'need_hero': need_hero and not no_pictures, 'no_pictures': no_pictures}
     out['choices']['ratios'] = list(DB.ASSET_RATIOS)
     out['choices']['navigation'] = list(DB.NAV_KINDS)
+    out['choices']['type_sizes'] = list(TYPE_PX)
     out['limits']['characters'].update({'art_direction': list(DB.ART_DIRECTION), 'asset_subject': list(DB.SUBJECT_TEXT),
-                                        'asset_alt': list(DB.ALT_TEXT)})
+                                        'asset_alt': list(DB.ALT_TEXT), 'first_screen': list(DB.FIRST_SCREEN),
+                                        'layout': list(DB.LAYOUT_TEXT)})
     out['shape'] = {'schema': DB.SCHEMA2, 'idea': 'one sentence', 'quote': "the customer's words, verbatim", 'direction': 'one of choices.direction',
                     'palette': {r: '#rrggbb' for r in DB.COLOUR_ROLES}, 'fonts': {'display': 'family', 'body': 'family'},
                     'pages': [{'id': 'home', 'job': 'the one job of the page', 'sections': [{'id': 'hero', 'name': 'the screen name', 'job': 'its one job'}]}],
                     'navigation': {'kind': 'one of choices.navigation', 'items': [{'label': 'short', 'to': 'a section id'}], 'why': 'why this one'},
                     'motion': {'intent': 'what moves and why', 'moments': [{'where': 'a section id, header or page', 'what': 'what happens'}]},
+                    'first_screen': 'what is seen before scrolling, and on a phone',
+                    'composition': [{'where': 'a section id', 'layout': 'how this section is laid out'}],
+                    'type_scale': {r: ['phone', 'desktop'] for r in DB.TYPE_ROLES},
                     'components': [{'id': 'short', 'name': 'its name', 'job': 'its one job', 'binds': None}],
                     'art_direction': 'one English sentence every picture shares',
                     'assets': [{'id': 'hero-shot', 'kind': 'image', 'role': 'hero', 'subject': 'English, concrete', 'alt': "the customer's language",
@@ -302,6 +335,7 @@ class ArtDirector:
         self.calls = 0
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
         self.rounds: list[dict] = []              # what the correction was asked, for the evidence
+        self.left_out: list[dict] = []            # the composition keys a brief went on without (direct), with their problems
 
     def site_pages(self, pages) -> None:
         """The engine's brief for a site of several pages (free_pages.py): the same director and calls, with the pages named."""
@@ -362,6 +396,12 @@ class ArtDirector:
             said = answered
             brief = self._settled(said)
             problems = check(brief)
+        if problems and self.profile == DB.SITE:      # only the composition is still wrong: said loudly, and never the end of a build
+            wrong = [next((k for k in DB.COMPOSITION_KEYS if re.match(rf'{k}(?![a-z_])', p['path'])), None) for p in problems]
+            if None not in wrong:
+                self.left_out = problems
+                _LOG.warning('DESIGN_BRIEF_COMPOSITION_LEFT_OUT keys=%s problems=%s', sorted(set(wrong)), len(problems))
+                return {k: v for k, v in brief.items() if k not in wrong}
         if problems:
             raise DesignBriefInvalid(f'{len(problems)} problem(s) after {MAX_CORRECTIONS} correction: '
                                      + '; '.join(f"{p['path']} {p['code']}" for p in problems[:6]), problems)

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/design_brief.py",
+ "deleted_sha256": "d7813e21fb06752b6e2dc4c1894861d191597efdec970b5198e36628c54a78c6",
+ "reason": "validate_site gains the parameter composed; nothing is removed.",
+ "pr": "claude/free-page-creative-agents",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "UNSIGNED: prepared by Claude Code, waits for the owner's signature"
+}

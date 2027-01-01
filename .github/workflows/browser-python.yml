@@ -323,6 +323,12 @@ jobs:
         run: |
           python -m pytest -q -rs --junitxml=logohead.xml tests/test_site_logo_and_header.py
           ! grep -q '<skipped' logohead.xml
+      # 2027-01-01: the free page's writer and director, and the customer's own logo looked at in Chromium
+      - name: Free page agents and logo tests (a skip fails)
+        timeout-minutes: 6
+        run: |
+          python -m pytest -q -rs --junitxml=freeagents.xml tests/test_site_free_page_agents.py
+          ! grep -q '<skipped' freeagents.xml
       - name: No test may be skipped
         if: always()
         run: |
