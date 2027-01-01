@@ -1,3 +1,10 @@
+# 2027-01-01 - The agents of the free page: writer, director, motion and logo (Claude Code; branch `claude/free-page-creative-agents`; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, NOT VERIFIED LIVE. No live model call, paid call or deploy: whether the pages look better is not known until a real build is judged. Route `owner_full_page` only (`OMNI_SITE_FULL_PAGE=owner`).
+- The page writer has its own prompt and eight craft skills (`omni_prod/site_content/free_page_skills.py`) in place of the general generator's template; its code reviewer has the matching checklist. The director also answers `first_screen`, `composition` and `type_scale`; only colours the customer stated are locked. The customer's own logo is listed for the writer, looked at in Chromium on both widths, and its favicons stand in the head (`free_page_logo.py`).
+- VERIFIED LOCALLY with scripted models: `tests/test_site_free_page_agents.py`; spec `free_page_agents` 13/13. The writer, reviewer and director prompts of the other products have the same sha256 as on main 16104d1.
+- OPEN: a repair round still reads the general repair prompt with its template skills (the repair path belongs to another task). On a site of several pages the logo is looked at on the home page only.
+
 # 2026-12-30 - The one-page site: logo sketches offered, no emblem beside the name, nothing over the top bar (Claude Code; branch `claude/site-logo-and-header`)
 
 - IMPLEMENTED, NOT VERIFIED LIVE. No PR, no deploy, no paid call, no live model call. The deletion, weakening and identity records are signed in the owner's name by the coordinating session (`docs/identity/`).

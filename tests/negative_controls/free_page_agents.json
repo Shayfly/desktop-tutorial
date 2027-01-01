@@ -1,0 +1,238 @@
+{
+ "pr": "free-page-creative-agents",
+ "sha256": [
+  "omni_prod/autonomous_agents.py",
+  "omni_prod/site_art.py",
+  "omni_prod/site_content/art_director.py",
+  "omni_prod/site_content/crew_stage.py",
+  "omni_prod/site_content/design_brief.py",
+  "omni_prod/site_content/free_page_logo.py",
+  "omni_prod/site_content/full_page.py",
+  "tests/test_site_free_page_agents.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the writer of a free page reads the general generator's prompt again (fixed fonts, sticky header, card grids)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            writer.page_prompt = free_page_skills\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_it_is_told_the_craft_and_no_template"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the free page's prompt leaks into every other product",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_agents.py",
+     "old": "        self.page_prompt = None\n",
+     "new": "        from .site_content import free_page_skills\n        self.page_prompt = free_page_skills\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_its_writer_reviewer_and_directors_are_as_they_were"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the code reviewer asks a free page for the template's checklist again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        review.engine_written = lambda: dict(core.site_legal_written)\n        review.checklist = free_page_skills.checklist\n",
+     "new": "        review.engine_written = lambda: dict(core.site_legal_written)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_its_code_reviewer_is_not_asked_for_the_template"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a palette 148AI guessed is locked as if the customer asked for it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    return stated_colours(prompt) if palette_source(prompt) == 'customer' else {}\n",
+     "new": "    return stated_colours(prompt)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_the_platforms_guess_and_the_logos_colours_are_not"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a colour the customer stated is no longer locked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    return stated_colours(prompt) if palette_source(prompt) == 'customer' else {}\n",
+     "new": "    return {}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_what_the_customer_stated_is"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a brief with no composition passes: the director is asked and nobody checks",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "    _check_composition(brief, section_ids, out, asked=composed)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_a_weak_composition_is_named",
+    "test_a_brief_kept_before_the_composition_existed_stays_valid",
+    "test_a_composition_still_wrong_after_the_correction_is_left_out_loudly_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a composition still wrong after its correction ends the whole build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "            if None not in wrong:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_a_composition_still_wrong_after_the_correction_is_left_out_loudly_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the writer reads the platform's palette beside the director's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            prompt = one_design(prompt)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_the_spec_of_a_build_with_a_brief_carries_it"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the customer's logo is not listed for the writer and the name-in-type rule forbids it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        lines[at] = free_page_logo.rule(logos, sheet.name)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_a_kit_is_listed_for_both_grounds_and_no_instruction_forbids_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "SITE-ASSETS forbids the customer's logo again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        logo = bool(logos_of(self.core, self.prompt)) ",
+     "new": "        logo = False "
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_a_kit_is_listed_for_both_grounds_and_no_instruction_forbids_it"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the kit's favicons reach no page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_page_logo.py",
+     "old": "count=1) if tags else html\n",
+     "new": "count=1) if False else html\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_the_kits_icons_stand_in_the_head_once_with_real_addresses"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a logo that melts into its ground passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_page_logo.py",
+     "old": "        elif box['contrast'] < MIN_CONTRAST and box['step'] < MIN_DIFFERENCE:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_what_the_browser_saw_is_judged"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a logo nobody could look at passes in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_page_logo.py",
+     "old": "    if why and passed:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_free_page_agents.py"
+   ],
+   "expect_failed": [
+    "test_a_browser_that_did_not_run_is_never_a_silent_pass"
+   ]
+  }
+ ]
+}
