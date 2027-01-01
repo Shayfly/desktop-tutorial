@@ -375,3 +375,41 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+class NothingPassesThroughAWall(unittest.TestCase):
+    """The games-quality plan of 2026-12-30, 5ב: Studio.moveBody moved a body by the whole step at once, so a body faster than a tile and its own width a step passed through a one-tile
+    wall at 30 Hz (2500 units a second: past the wall at x 1160 against 136) and through a floor at 30 and 60 Hz (2000 a second on 16-unit tiles). Now the same move ends in the same place at
+    30, 60 and 120 Hz. Mutation: tests/negative_controls/game_actor.json, GA-T1."""
+
+    RUN = """const P = window.StudioPhysics; for (const v of [400, 1500, 2500]) for (const hz of [30, 60, 120]) { const m = P.tiles(['..........', '.....#....', '.....#....', '##########'], 32), b = { x: 40, y: 33, w: 24, h: 30, vx: v, vy: 0 };
+        for (let i = 0; i < hz; i++) { b.vx = v; P.stepBody(b, 1 / hz, m, {}); } out['run' + v + '@' + hz] = Math.round(b.x); }
+      for (const v of [760, 2000, 4000]) for (const hz of [30, 60, 120]) { const m = P.tiles(['....', '....', '....', '....', '....', '####'], 16), b = { x: 20, y: 0, w: 12, h: 12, vx: 0, vy: v };
+        for (let i = 0; i < hz / 4; i++) { b.vy = v; P.stepBody(b, 1 / hz, m, {}); } out['fall' + v + '@' + hz] = [Math.round(b.y), b.onGround]; }
+      const one = P.tiles(['..........', '.....#....', '##########'], 32), w = { x: 40, y: 34, w: 24, h: 30, vx: 0, vy: 0 }; P.moveBody(w, 300, 0, one); out.wall = [Math.round(w.x), w.hitWall];
+      const d = { x: 40, y: 2, w: 24, h: 30, vx: 0, vy: 0 }; P.moveBody(d, 40, 200, P.tiles(['..........', '..........', '##########'], 32)); out.both = [Math.round(d.x), Math.round(d.y), d.onGround];
+      out.bad = [[Infinity, 0], [0, NaN]].map(([x, y]) => { try { P.moveBody({ x: 0, y: 0, w: 4, h: 4 }, x, y, one); return false; } catch (e) { return /finite/.test(e.message); } });
+      out.noSize = (() => { try { P.moveBody({ x: 0, y: 0 }, 30, 0, one); return false; } catch (e) { return /w and h/.test(e.message); } })();
+      const far = { x: 40, y: 2, w: 24, h: 30 }; P.moveBody(far, 0, -1e10, one); out.far = far.y < 0;
+      const s = { x: 40, y: 0, w: 24, h: 30 }; P.moveBody(s, 7, 0, P.tiles(['..........', '##########'], 32)); out.short = s.x;"""
+
+    def test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz(self):
+        r = node(self.RUN)
+        for v in (400, 1500, 2500):
+            for hz in (30, 60, 120):
+                self.assertEqual(r[f'run{v}@{hz}'], 136, (v, hz))
+        for v in (760, 2000, 4000):
+            for hz in (30, 60, 120):
+                self.assertEqual(r[f'fall{v}@{hz}'], [68, True], (v, hz))
+        self.assertEqual(r['short'], 47)
+        self.assertEqual(r['wall'], [136, 1])          # the wall is said after a move made in parts
+        self.assertEqual(r['both'], [80, 34, True])
+        self.assertEqual((r['bad'], r['noSize'], r['far']), ([True, True], True, True))          # a move that is not a number, or a body with no size, is an error; a huge one ends at once
+
+    def test_a_body_two_or_three_tiles_tall_stops_at_a_wall_both_ways_and_a_map_without_size_is_an_error(self):
+        """The first Claude Code's review of #1067: the wall loop left only its inner loop, so a body taller than a tile touching a wall was thrown to x -40000 (an old bug of main); a map without w and h froze every body in silence."""
+        r = node("""const P = window.StudioPhysics, m = P.tiles(['.........', '#.......#', '#.......#', '#.......#', '#########'], 32); out.r = {};
+          for (const h of [64, 90]) for (const dir of [-1, 1]) { const b = { x: dir < 0 ? 40 : 200, y: 128 - h, w: 20, h, vx: 0, vy: 0 }; for (let i = 0; i < 60; i++) P.moveBody(b, dir * 5, 0, m); out.r[h + '/' + dir] = [Math.round(b.x), b.hitWall]; }
+          out.noMap = [{ size: 32, solid: () => false }, { w: 4, h: 4, solid: () => false }].map(q => { try { P.moveBody({ x: 0, y: 0, w: 4, h: 4 }, 3, 0, q); return false; } catch (e) { return /w, h and size/.test(e.message); } });""")
+        self.assertEqual(r['r'], {'64/-1': [32, -1], '64/1': [236, 1], '90/-1': [32, -1], '90/1': [236, 1]})
+        self.assertEqual(r['noMap'], [True, True])

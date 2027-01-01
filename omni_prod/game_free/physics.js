@@ -24,11 +24,25 @@
     map.find = function (ch) { var out = []; for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (map.rows[y][x] === ch) out.push({ x: x, y: y }); return out; };
     return map;
   }
+  // 2026-12-30 (the games-quality plan, 5ב): a move longer than the body or a tile is made in parts, so a fast body never passes through a wall or a floor, and the same move ends in the
+  // same place at 30, 60 or 120 steps a second. A move no longer than one part is the one move it always was. Test: tests/test_game_actor.py::NothingPassesThroughAWall.
   function moveBody(b, dx, dy, map) {
+    if (!isFinite(dx) || !isFinite(dy)) throw new Error('Studio.moveBody: dx and dy are finite numbers, not ' + dx + ', ' + dy);
+    if (!(b.w > 0) || !(b.h > 0)) throw new Error('Studio.moveBody: the body is {x, y, w, h} with w and h above 0');
+    if (!(map.w > 0) || !(map.h > 0) || !(map.size > 0)) throw new Error('Studio.moveBody: the map has w, h and size above 0 (Studio.tilemap gives them)');          // without them every body froze in silence (review of #1067)
+    var most = (map.w + map.h + 4) * Math.max(1, map.size);          // the longest move that still meets the map: a farther one is cut there, so the parts are bounded
+    dx = Math.max(-most, Math.min(most, dx)); dy = Math.max(-most, Math.min(most, dy));
+    var part = Math.max(1, Math.min(map.size, b.w, b.h) - 1), nx = Math.ceil(Math.abs(dx) / part), ny = Math.ceil(Math.abs(dy) / part), wall = 0, ground = false, head = null, i;
+    if (nx + ny <= 1) return moveOnce(b, dx, dy, map);
+    for (i = 0; i < nx; i++) { moveOnce(b, dx / nx, 0, map); if (b.hitWall) { wall = b.hitWall; break; } }
+    for (i = 0; i < ny; i++) { moveOnce(b, 0, dy / ny, map); if (b.onGround || b.hitHead) { ground = b.onGround; head = b.hitHead; break; } }
+    b.onGround = ground; b.hitHead = head; b.hitWall = wall; return b;
+  }
+  function moveOnce(b, dx, dy, map) {
     var S = map.size; b.onGround = false; b.hitHead = null; b.hitWall = 0;
     b.x += dx;
     if (dx !== 0) { var x0 = Math.floor(b.x / S), x1 = Math.floor((b.x + b.w - 0.001) / S), y0 = Math.floor(b.y / S), y1 = Math.floor((b.y + b.h - 0.001) / S);
-      for (var ty = y0; ty <= y1; ty++) for (var tx = x0; tx <= x1; tx++) if (map.solid(tx, ty)) { if (dx > 0) b.x = tx * S - b.w; else b.x = (tx + 1) * S; b.hitWall = dx > 0 ? 1 : -1; b.vx = 0; x0 = x1 = -999; } }
+      for (var ty = y0, wallDone = false; ty <= y1 && !wallDone; ty++) for (var tx = x0; tx <= x1 && !wallDone; tx++) if (map.solid(tx, ty)) { if (dx > 0) b.x = tx * S - b.w; else b.x = (tx + 1) * S; b.hitWall = dx > 0 ? 1 : -1; b.vx = 0; wallDone = true; } }          // both loops stop at the first wall: a body taller than a tile was thrown to x -40000 (review of #1067)
     b.y += dy;
     if (dy !== 0) { var xa = Math.floor(b.x / S), xb = Math.floor((b.x + b.w - 0.001) / S), ya = Math.floor(b.y / S), yb = Math.floor((b.y + b.h - 0.001) / S), done = false;
       for (var ty2 = ya; ty2 <= yb && !done; ty2++) for (var tx2 = xa; tx2 <= xb && !done; tx2++) if (map.solid(tx2, ty2)) {
