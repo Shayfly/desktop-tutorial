@@ -291,9 +291,10 @@ def header_scan(page):
         page.wait_for_timeout(wait)                   # 60 ms: a scroll handler runs in the next frame; a finding is read twice
 
     places = sorted({min(v, max(top, 0)) for v in [8, 40, 100, 180, 280, 400, 550, 700] + [high * k // 2 for k in range(2, 13)]})
-    barred, wait = page.evaluate(HAS_BAR), 60
-    if not barred and page.evaluate("!!document.querySelector('script, [onload], [onscroll]')"):
-        wait = 150                                    # a script may pin the header only mid-way, or after a debounce
+    scripted = page.evaluate("!!document.querySelector('script, [onload], [onscroll]')")
+    barred = page.evaluate(HAS_BAR)
+    wait = 150 if scripted else 60                    # past a debounced scroll handler, also beside another fixed element
+    if not barred and scripted:                       # a script may pin the header only mid-way, or after a debounce
         for y in places:
             at(y, wait)
             if page.evaluate(HAS_BAR):

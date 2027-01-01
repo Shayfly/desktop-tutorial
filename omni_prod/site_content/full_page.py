@@ -1191,6 +1191,14 @@ class FullPageGenerator:
         return getattr(self._inner, item)
 
 
+def record_emblems(record: dict, marks: list) -> None:
+    """What the browser saw drawn beside the name: kept in the evidence and the log. It never rejects a page (the owner,
+    2027-01-01): which text is the brand is a guess."""
+    record['emblem_warnings'] = marks[:MAX_FINDINGS]
+    if marks:
+        _LOG.warning('SITE_FULL_PAGE_EMBLEM_RECORDED count=%s first=%s', len(marks), marks[0][:200])
+
+
 class FullPageGate:
     """Around the whole chain: the page's own rules, every round, whatever the chain said (they read the repository only).
     `frozen` is {path: texts it may hold} for the platform's files of a change."""
@@ -1266,7 +1274,7 @@ class FullPageGate:
             from . import free_pages
             return free_pages.tried(self, repository, report, run)
         from ..verification_verdict import reraise_control
-        findings, why, weak = [], '', []
+        findings, why, weak, marks = [], '', [], []
         for viewport in PROBE_VIEWPORTS:
             try:
                 staged, argv = staged_script(repository, 'full_page_probe', PROBE_SCRIPT, viewport)
@@ -1279,11 +1287,13 @@ class FullPageGate:
                 weak += [w for w in answer.get('advice') or () if w not in weak]
                 width = PROBE_VIEWPORTS[viewport][0]
                 findings += [f'at {width}px: {text}' for text in got]
+                marks += [f'at {width}px: {text}' for text in answer.get('recorded') or ()]
             except Exception as exc:      # the sandbox or the script, not the page
                 reraise_control(exc)      # a cancel, a deadline or a budget stop ends the build
                 why = f'{type(exc).__name__}: {str(exc)[:160]}'
                 _LOG.warning('SITE_FULL_PAGE_PROBE_NOT_RUN %s %s', viewport, why)
         self.weak = weak
+        record_emblems(self.record, marks)
         self.record['controls'] = {'status': 'NOT_RUN', 'reason': why} if why else {'status': 'RUN', 'findings': len(findings)}
         if why and report.passed:
             findings.append(f'the controls of the page could not be tried in a browser ({why})')
@@ -1838,6 +1848,7 @@ EMBLEM = %(emblem)r
 OVER = %(over)r
 PIXELS = %(pixels)r
 WEAK = []
+RECORDED = []          # warnings for the evidence and the log only: they never reject a page and are not told to the writer
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
@@ -1933,9 +1944,9 @@ with sync_playwright() as p:
         for number in page.evaluate(PHONES):
             add("on a %%dpx screen the phone number %%r breaks over two lines (white-space:nowrap on the number)" %% (width, number))
         mark = page.evaluate(EMBLEM, DECLARED)
-        if mark:
-            add("on a %%dpx screen the header draws %%s beside the business name: the brand is the name in type only; no svg, canvas, "
-                "emoji or CSS shape stands for a logo" %% (width, mark))
+        if mark:      # record only (the owner, 2027-01-01): the brand is guessed, a strip or a menu text can be taken for it
+            RECORDED.append("on a %%dpx screen the header seems to draw %%s beside the business name (a guess at which text is the "
+                            "brand; recorded only)" %% (width, mark))
         name = page.evaluate(NAME)
         if name:
             add("on a %%dpx screen the header breaks the business name %%r over two lines although it fits on one" %% (width, name))
@@ -1987,7 +1998,7 @@ with sync_playwright() as p:
     if any("on its own" in f for f in FOUND):     # a click leaves this page: the presses below would find no buttons and crash
         browser.close()
         srv.terminate()
-        print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
+        print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4], "recorded": RECORDED[:4]}, ensure_ascii=False), flush=True)
         sys.exit(0)
 
     ctx = context()
@@ -2107,7 +2118,7 @@ with sync_playwright() as p:
             add("%%s does nothing when pressed (a dead button)" %% what)
     browser.close()
 srv.terminate()
-print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
+print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4], "recorded": RECORDED[:4]}, ensure_ascii=False), flush=True)
 ''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS,
        'watch': WATCH_JS, 'addresses': ADDRESSES_JS, 'forms': FORMS_JS, 'static_text': STATIC_TEXT_JS, 'seen': SEEN_JS, 'phones': PHONES_JS,
        'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS, 'emblem': EMBLEM_JS,

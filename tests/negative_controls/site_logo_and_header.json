@@ -231,7 +231,7 @@
   },
   {
    "id": "NC6",
-   "what": "a drawn emblem beside the name passes the gate of the route",
+   "what": "a drawn emblem beside the name is not recorded",
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
@@ -243,7 +243,7 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_the_gate_of_the_route_returns_the_page_that_draws_one"
+    "test_a_drawn_mark_is_recorded_and_never_rejects_the_page"
    ],
    "envs": [
     "browser"
@@ -269,7 +269,7 @@
    ],
    "expect_failed": [
     "test_legal_signs_the_names_own_characters_and_symbols_beside_words_are_type",
-    "test_the_gate_of_the_route_returns_the_page_that_draws_one",
+    "test_a_drawn_mark_is_recorded_and_never_rejects_the_page",
     "test_a_strip_beside_the_name_is_not_the_name"
    ],
    "envs": [
@@ -347,7 +347,7 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_the_gate_of_the_route_returns_the_page_that_draws_one"
+    "test_a_drawn_mark_is_recorded_and_never_rejects_the_page"
    ],
    "envs": [
     "browser"
@@ -669,8 +669,8 @@
    "mutations": [
     {
      "file": "omni_prod/visual_qa.py",
-     "old": "wait = 150 ",
-     "new": "wait = 60 "
+     "old": "wait = 150 if scripted else 60",
+     "new": "wait = 60"
     }
    ],
    "targets": [
@@ -721,6 +721,81 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a recorded mark rejects the page again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            RECORDED.append(\"on a %%dpx screen the header seems",
+     "new": "            add(\"on a %%dpx screen the header seems"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_drawn_mark_is_recorded_and_never_rejects_the_page"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "beside another fixed element the wait is shorter than a debounced scroll pin",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "wait = 150 if scripted else 60",
+     "new": "wait = 150 if scripted and not barred else 60"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_header_pinned_after_a_debounce_or_only_mid_way_is_still_checked"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the gate drops what the probe recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "record['emblem_warnings'] = marks[:MAX_FINDINGS]",
+     "new": "record['emblem_warnings'] = []"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_records_it_and_returns_no_finding",
+    "test_a_site_of_several_pages_records_it_too"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "a site of several pages drops what the probe recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/free_pages.py",
+     "old": "marks += [where + text for text in answer.get('recorded') or ()]",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_site_of_several_pages_records_it_too"
    ]
   }
  ]

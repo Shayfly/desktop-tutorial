@@ -1634,13 +1634,14 @@
   {
    "id": "header-covered-visual-qa",
    "from_digest": "96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07",
-   "to_digest": "9fa45780f2903cd4217d3a259ece03c69d2116c34f93c286b55afb9dc63206c2",
+   "to_digest": "904527e1fc1255893c21e4f404a998fa416fac81d6ea33778271370719949b4e",
    "added": [],
    "removed": [],
    "changed": [
     "omni_prod/discovery.py",
     "omni_prod/fact_canon.py",
     "omni_prod/site_art.py",
+    "omni_prod/site_content/free_pages.py",
     "omni_prod/site_content/full_page.py",
     "omni_prod/site_content/page_developer.py",
     "omni_prod/visual_qa.py"
@@ -1648,11 +1649,11 @@
    "data_changed": [
     "omni_prod/assets/app.js"
    ],
-   "reason": "The visual QA script gains the rule header_covered (content painted over a sticky or fixed top bar): the only behavioural component that moved. It blocks on the full-page route only. The other files are the logo card and the business name read whole in double quotes, no emblem beside the name, and the top-bar rule told to the page writer (pull request #1062).",
+   "reason": "The visual QA script gains the rule header_covered (content painted over a sticky or fixed top bar): the only behavioural component that moved. It blocks on the full-page route only. The other files are the logo card and the business name read whole in double quotes, a mark beside the name recorded as a warning that never rejects a page, and the top-bar rule told to the page writer (pull request #1062).",
    "author": "claude",
-   "reviewer": "shai",
-   "reviewed_at": "2026-12-31",
-   "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-31 (he answered yes to signing the identity record of #1062): the change upgrades the system. Why: three review findings on the header rule and the logo name are fixed."
+   "reviewer": "pending",
+   "reviewed_at": "2027-01-01",
+   "signature_note": "unsigned: the content changed after the last signature; prepared by Claude Code, waiting for the owner's decision"
   }
  ]
 }

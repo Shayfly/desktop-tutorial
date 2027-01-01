@@ -76,6 +76,27 @@ class TheTopBarBlocksOnTheRoute(unittest.TestCase):          # no browser: it ru
             self.assertEqual((blocked(frozenset()), blocked(FP.VISUAL_ENFORCED)), (False, True))
 
 
+class ADrawnMarkIsOnlyRecorded(unittest.TestCase):           # no browser: the gate's own reading of the probe's answer
+    ANSWER = FP.PROBE_MARK + json.dumps({'findings': [], 'recorded': ['the header seems to draw a <svg>']})
+
+    def test_the_gate_records_it_and_returns_no_finding(self):
+        report = type('R', (), {'passed': True})()
+        gate = FP.FullPageGate(PassedInner(printed(self.ANSWER)), {'prompt': 'שם העסק: נוגה.'}, {})
+        with self.assertLogs(FP._LOG, 'WARNING') as log:
+            self.assertEqual(gate.tried({'public/index.html': F.PAGE}, F.PAGE, report), [])
+        self.assertEqual(len(gate.record['emblem_warnings']), len(FP.PROBE_VIEWPORTS))
+        self.assertTrue(any('SITE_FULL_PAGE_EMBLEM_RECORDED' in line for line in log.output))
+
+    def test_a_site_of_several_pages_records_it_too(self):
+        from omni_prod.site_content import free_pages
+        report = type('R', (), {'passed': False})()
+        canon = {'prompt': 'שם העסק: נוגה.', 'pages': [['home', 'index.html', 'בית']]}
+        gate = FP.FullPageGate(PassedInner(printed(self.ANSWER)), canon, {})
+        found = gate.tried({'public/index.html': F.PAGE}, F.PAGE, report)
+        self.assertEqual([f for f in found if 'draw' in f], [])
+        self.assertTrue(gate.record['emblem_warnings'][0].startswith('index.html: '))
+
+
 class TheWriterIsTold(unittest.TestCase):
     def test_the_writer_is_told(self):
         state = type('S', (), {'sheet': type('T', (), {'spans': lambda self: []})(), 'canon': {'wa': None}, 'order_names': []})()
@@ -216,6 +237,9 @@ class NothingPaintsOverTheTopBar(unittest.TestCase):
             page = COVERED.replace('header{position:sticky;top:0;', 'header{').replace('</body>', f'<script>{body}{script}</script></body>')
             found = self.covered(page, 'mobile')
             self.assertTrue(found and 'is painted over' in found[0]['detail'], (script, found))
+            button = '<a href="#top" style="position:fixed;bottom:12px;left:12px;width:48px;height:48px">WhatsApp</a>'
+            found = self.covered(page.replace('</body>', button + '</body>'), 'mobile')
+            self.assertTrue(found and 'is painted over' in found[0]['detail'], ('beside a floating button', script, found))
 
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
@@ -319,19 +343,20 @@ class NoEmblemBesideTheName(unittest.TestCase):
                      '<details><summary><svg width="24" height="24"></svg></summary></details>'):
             self.assertIsNone(self.marks(f'<a href="#top">נוגה</a>{menu}<nav><a href="#a">שיעורים</a></nav>'), menu)
 
-    def test_the_gate_of_the_route_returns_the_page_that_draws_one(self):
+    def test_a_drawn_mark_is_recorded_and_never_rejects_the_page(self):
         page = F.PAGE.replace('<header', '<header data-148-part="header"', 1) if 'data-148-part="header"' not in F.PAGE else F.PAGE
         start = page.index('data-148-part="header"')
         at = page.index('>', start) + 1
         drawn = page[:at] + f'<div>{MARKS["svg"]}<span>נוגה</span></div>' + page[at:]
 
-        def findings(html, **more):
+        def findings(html, key='recorded', **more):
             out = _script(FP.PROBE_SCRIPT, 'mobile', {**more, 'app.py': F.R.APP_PY, 'public/index.html': html,
                           '.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/'})})
             line = next(x for x in reversed(out.splitlines()) if x.startswith(FP.PROBE_MARK))
-            return [f for f in json.loads(line[len(FP.PROBE_MARK):])['findings'] if 'beside the business name' in f]
+            return [f for f in json.loads(line[len(FP.PROBE_MARK):])[key] if 'beside the business name' in f]
         self.assertEqual(findings(page), [])
         self.assertTrue(findings(drawn))
+        self.assertEqual(findings(drawn, 'findings'), [])
         heart = page[:at] + '<div><span>קפה</span> <span>❤</span> <span>נוגה</span></div>' + page[at:]
         sandbox = PassedInner(printed(''))             # the gate's own call, through the real request policy of the sandbox
         gate = FP.FullPageGate(sandbox, {'prompt': 'שם העסק: קפה ❤ נוגה.'}, {})
