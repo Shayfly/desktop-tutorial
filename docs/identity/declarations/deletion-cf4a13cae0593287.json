@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_agents.py",
+ "deleted_sha256": "19616353c5dd6963d768bce608fbdf52fd1369c21bcf2bc2e64a259f5791cb15",
+ "reason": "The system= line of GeneratorAgent calls _system(), which makes the same call unless the free page set its own prompt. Other products: same sha256 of the prompt as main.",
+ "pr": "claude/free-page-creative-agents",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "UNSIGNED: prepared by Claude Code, waits for the owner's signature"
+}

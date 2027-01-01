@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_free_pages_browser.py",
+ "deleted_sha256": "8ecb0b69f8b19c62a6bab9f9fdad8411d57e43c592d53578ed75ef0552f364c4",
+ "reason": "The scripted model recognises the free page writer's own prompt; no assertion is removed or loosened.",
+ "pr": "claude/free-page-creative-agents",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "UNSIGNED: prepared by Claude Code, waits for the owner's signature"
+}

@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_free_page_agents.py",
+ "line_sha256": "5f41e5101dc6d8ead39354d349640b16b41968fa4d753c04a9ab92b003fce00e",
+ "count": 1,
+ "reason": "The Chromium class skips where no browser exists; browser-python.yml job full-page installs Chromium, runs the file and fails on any skip.",
+ "pr": "claude/free-page-creative-agents",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "UNSIGNED: prepared by Claude Code, waits for the owner's signature"
+}
