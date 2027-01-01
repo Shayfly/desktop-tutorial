@@ -323,13 +323,6 @@ jobs:
         run: |
           python -m pytest -q -rs --junitxml=logohead.xml tests/test_site_logo_and_header.py
           ! grep -q '<skipped' logohead.xml
-      - name: Negative controls (logo and top bar, browser)
-        timeout-minutes: 30
-        env:
-          NC_ENV: browser
-          NC_SCOPE: declared
-          NC_JOBS: '2'
-        run: python scripts/run_negative_controls.py site_logo_and_header
       - name: No test may be skipped
         if: always()
         run: |
@@ -375,6 +368,40 @@ jobs:
   # site-crew PR 3 (2026-12-12): tests/test_site_crew_facts_browser.py opens the crew's page (real build, stub developer
   # stylesheet) in Chromium at 1440 and 390 px and asks that every fact stays visible. A job of its own, as hero-overlay is.
   # A skip fails here too.
+  # 2027-01-01: the logo and top bar browser controls, a job of their own in four shards. As one step of full-page they
+  # were cut at 30 minutes (runs 53086130490 and 53095097878, 1813 s) and the job at 85. Each control runs the whole
+  # test file: 201 s in CI on 2 vCPU (run 53095097878), 225 s each for two at once on 2 CPUs locally. 31 controls, 8 in
+  # the largest shard, two at a time: about 15 minutes of the 30.
+  logo-top-bar-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]   # four quarters of the 31 controls
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the logo and top bar controls cannot run" python -m playwright install --with-deps chromium
+      - name: Negative controls (logo and top bar, browser)
+        timeout-minutes: 30
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: '2'
+          NC_COSTS: scripts/nc_browser_costs_logo.json
+          NC_SHARD: ${{ matrix.shard }}/4
+        run: python scripts/run_negative_controls.py site_logo_and_header
+
   site-crew-facts:
     runs-on: ubuntu-latest
     timeout-minutes: 15
