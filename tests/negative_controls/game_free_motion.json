@@ -6,6 +6,8 @@
   "tests/test_game_free_motion_browser.py"
  ],
  "controls": [
+  {"id": "FL1", "what": "a walk is played by the game clock again: its foot slides on the ground", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "      if (ground) { if (tr.pstep !== tr.step)", "new": "      if (false) { if (tr.pstep !== tr.step)"}], "targets": ["tests/test_game_free_motion_browser.py::ABreathPlaysForwardAndBack::test_the_planted_foot_of_a_walk_stays_on_the_ground_at_half_the_same_and_twice_the_speed"], "expect_failed": ["test_the_planted_foot_of_a_walk_stays_on_the_ground_at_half_the_same_and_twice_the_speed"], "envs": ["browser"]},
+  {"id": "FL2", "what": "a character shown walking where it stands freezes in one frame", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "(tr.dd > 0.25 ? tr.dd / (STRIDE[st] * h) : (tr.ddt || 0) * d.fps / d.frames)", "new": "(tr.dd / (STRIDE[st] * h))"}], "targets": ["tests/test_game_free_motion_browser.py::ABreathPlaysForwardAndBack::test_a_character_shown_walking_where_it_stands_still_walks"], "expect_failed": ["test_a_character_shown_walking_where_it_stands_still_walks"], "envs": ["browser"]},
   {
    "id": "GV2",
    "what": "a video that does not move is accepted as a motion",

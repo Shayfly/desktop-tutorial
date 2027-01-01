@@ -422,8 +422,84 @@ def stepped(script, game=ACTOR_GAME):
     return run(page(game, art=ACTOR_ART), ACTOR_FILES, colors, js=f'(colors) => ({_STEPS})([{script!r}, colors])')
 
 
+# Games plan 2א (2026-12-30): the planted foot of a walk on the ground. A synthetic strip whose foot goes back by one stride (STRIDE of studio.js: 0.9 of the drawn height) over its
+# 12 frames, as a real foot does while the body passes over it; the kit stepped one step at a time; per frame the foot's place on the ground.
+FOOT, LEGS = (255, 0, 255), (0, 200, 120)
+
+
+def foot_strip(n=12, stride=0.9) -> bytes:
+    im = Image.new('RGBA', (64 * n, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(n):
+        d.rectangle((i * 64 + 24, 8, i * 64 + 39, 55), fill=LEGS + (255,))
+        fx = round(57 - i * stride * 56 / n)          # 56 px: the figure's height, drawn as the character's
+        d.rectangle((i * 64 + fx - 3, 56, i * 64 + fx + 3, 63), fill=FOOT + (255,))
+    return encoded(im, 'WEBP')
+
+
+_FEET = """([n, foot, body]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = []; S.freeze(true); S.start(); S.run(5, []);
+  const near = (d, i, q) => Math.abs(d[i] - q[0]) < 40 && Math.abs(d[i + 1] - q[1]) < 40 && Math.abs(d[i + 2] - q[2]) < 40 && d[i + 3] > 200;
+  for (let k = 0; k < n; k++) { S.run(1, []); const w = cv.width, d = x.getImageData(0, 0, w, cv.height).data; let fx = 0, fc = 0, bx = 0, bc = 0, y0 = 1e9, y1 = -1;
+    for (let i = 0; i < d.length; i += 4) { const f = near(d, i, foot), b = !f && near(d, i, body); if (f) { fx += (i / 4) % w; fc++; } if (b) { bx += (i / 4) % w; bc++; }
+      if (f || b) { const y = Math.floor(i / 4 / w); if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+    out.push([bc ? bx / bc : null, fc ? fx / fc : null, y1 - y0 + 1]); }
+  S.freeze(false); return out; }"""
+
+
+def walked(speed, steps=None):
+    """[(body x, foot x, figure height)] in canvas pixels, one per step, of a character the game moves at `speed` units a second in its walk."""
+    code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+            "controls: { pointer: 'drag' }, init: function (g) { g.state.x = 60; }, update: function (g, dt, input) { g.state.x += " + str(speed) + " * dt; }, "
+            "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
+            "g.drawSprite(c, g.poseRole('hero', 'walk', g.time), g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false, id: 1 }, null); } });")
+    art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {'hero': {'walk': dict(entry('walk', 12, True), src_h=64, ref_h=56, fps=12)}}}
+    n = steps or min(240, int(900 / (speed / 60)))          # the character stays on the screen: a figure cut by its edge would move its middle
+    return run(page(code, art=art), {SPRITE: still(IDLE), 'assets/148ai-motion-hero-walk.webp': foot_strip()}, [], js=f'() => ({_FEET})([{n}, {list(FOOT)}, {list(LEGS)}])')
+
+
+def foot_drift(samples) -> float:
+    """The most the planted foot moves on the ground over one cycle, as a share of the figure's height. While one frame is shown the foot and the body move together (their offset is
+    the frame's); its place on the ground is that offset from the body at the middle of the frame's time (its bounds halfway between samples); per cycle (the offsets falling frame after
+    frame) the least-squares slope of those places, over the cycle's 11 frame changes."""
+    h = sorted(s[2] for s in samples)[len(samples) // 2]
+    groups, cur = [], None
+    for bx, fx, _h in samples:
+        if bx is None or fx is None:
+            continue
+        off = round(fx - bx)
+        if cur and abs(off - cur[0]) <= 1:
+            cur[1].append(bx)
+        else:
+            cur = [off, [bx]]
+            groups.append(cur)
+    places = [(g[0], g[0] + ((a[1][-1] + g[1][0]) / 2 + (g[1][-1] + b[1][0]) / 2) / 2) for a, g, b in zip(groups, groups[1:], groups[2:])]
+    cycles, c = [], [places[0]]
+    for a, b in zip(places, places[1:]):
+        if b[0] > a[0]:
+            cycles.append(c)
+            c = []
+        c.append(b)
+    worst = 0.0
+    for cy in [x for x in cycles[1:] if len(x) >= 4]:
+        n, my = len(cy), sum(p for _o, p in cy) / len(cy)
+        slope = sum((k - (n - 1) / 2) * (p - my) for k, (_o, p) in enumerate(cy)) / sum((k - (n - 1) / 2) ** 2 for k in range(n))
+        worst = max(worst, abs(slope) * 11 / h)
+    return worst
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ABreathPlaysForwardAndBack(unittest.TestCase):
+    def test_the_planted_foot_of_a_walk_stays_on_the_ground_at_half_the_same_and_twice_the_speed(self):
+        """Games plan 2א: at most 3% of the height over a cycle (the plan's target). Measured on main 9313e88 with the frame by the clock: 0.35, 0.17 and 1.16."""
+        for speed in (95, 190, 380):
+            with self.subTest(speed=speed):
+                self.assertLessEqual(foot_drift(walked(speed)), 0.03)
+
+    def test_a_character_shown_walking_where_it_stands_still_walks(self):
+        """A runner whose world scrolls: the game names the walk and does not move the character. Its frames go on by the clock."""
+        offsets = {round(f - b) for b, f, _h in walked(0.0001, steps=60) if b is not None and f is not None}
+        self.assertGreaterEqual(len(offsets), 6, offsets)
+
     def test_a_ping_pong_strip_shows_its_middle_frames_twice_as_often_as_its_ends(self):
         art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {'walk': dict(entry('walk', 4, True), pp=True)}}}
         seen, _, errors = run(page(game('walk'), art=art), FILES, WALK, seconds_before=0)
