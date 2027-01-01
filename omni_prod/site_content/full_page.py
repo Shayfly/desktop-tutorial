@@ -1134,6 +1134,16 @@ def rules_text(state: State, brief=None, assets=()) -> str:
     if isinstance(navigation, dict):
         items = ', '.join(f'{i.get("label")} -> {i.get("to")}' for i in navigation.get('items') or () if isinstance(i, dict))
         lines.append(f'Navigation the director intends: {navigation.get("kind")} ({navigation.get("why", "")}). {items}')
+    if brief.get('first_screen'):
+        lines.append('The first screen is composed by the director: build what `first_screen` of DESIGN-BRIEF-CODE describes, on a phone too.')
+    if brief.get('composition'):
+        lines.append('Each section has its own layout, in its row of `composition` in DESIGN-BRIEF-CODE: follow its intent, and go further '
+                     'where the content asks for it. No two neighbours share a layout.')
+    scale = brief.get('type_scale')
+    if isinstance(scale, dict):
+        lines.append('Type sizes the director chose (phone / wide screen, changed with @media): ' + ', '.join(
+            f'{role} var(--text-{pair[0]}) / var(--text-{pair[1]})' for role, pair in scale.items()) + '. Another step of the contract only for a '
+            'reason.')
     components = [c for c in brief.get('components') or () if isinstance(c, dict)]
     if components:
         lines.append("This site's own components (data-148-part=id): " + ' | '.join(
@@ -1156,6 +1166,23 @@ def rules_text(state: State, brief=None, assets=()) -> str:
     return '\n'.join(lines)
 
 
+_DESIGN_LINE = re.compile(r'(?m)^Design: (style [\w-]+); (.*?); font (.*); define these as CSS custom properties\.$')
+
+
+def one_design(prompt: str) -> str:
+    """The prompt with the colours and font 148AI itself chose in the approved Design line replaced by a pointer to the contract the
+    director's brief was locked as: the writer otherwise reads two palettes and two font pairs. What the customer stated stays."""
+    from .crew_stage import approved_block, palette_source
+    block = approved_block(prompt)
+
+    def said(found):
+        colours = found.group(2) if palette_source(prompt) == 'customer' else 'colours: those of DESIGN-CONTRACT'
+        fonts = 'fonts: those of DESIGN-CONTRACT' if '(chosen by 148AI' in found.group(3) else f'font {found.group(3)}'
+        return f'Design: {found.group(1)}; {colours}; {fonts}; define these as CSS custom properties.'
+    fixed = _DESIGN_LINE.sub(said, block, count=1)
+    return prompt[:len(prompt) - len(block)] + fixed if block and fixed != block else prompt
+
+
 class FullPageArchitect:
     """The content-only floor the library route uses (ProductArchitect._content_only_spec), so the manifest's plan claims
     only what a GET-only page can show; no model call. The crew's director wraps it (crew_stage)."""
@@ -1166,6 +1193,8 @@ class FullPageArchitect:
     def create_spec(self, prompt, *args, **kwargs):
         from ..product_architect import ProductArchitect
         from ..product_spec import ProductSpec
+        if getattr(self.core, 'site_brief', None) is not None:
+            prompt = one_design(prompt)
         data = ProductArchitect._content_only_spec(prompt, self.core.full_page.route.title).to_dict()
         text = rules_text(self.core.full_page, getattr(self.core, 'site_brief', None), assets_of(self.core))
         data['requirements'].append({'id': REQUIREMENT, 'kind': 'quality', 'mandatory': False, 'text': text})
