@@ -447,3 +447,13 @@ class ABlowLandsInOneStepOrNotAtAll(unittest.TestCase):
           strike('punch', null, { stun: 0.9, out: true }); out.hurt = seen && [seen.stun, seen.out];
           const c = A(g, 'far', { x: 560, y: 500, face: -1, tall: 200 }); const t = i => {}; t.target = c; out.short = strike('punch', t).map(x => !!x[0]); out.long = strike('punch', t, { reach: 300 }).map(x => !!(x[0] && x[0].landed));""")
         self.assertEqual((r['guard'], r['hurt'], r['short'], r['long']), ([6], [0.9, True], [False], [True]))
+
+    def test_every_bound_of_land_is_held_and_a_ball_may_be_sent_down(self):
+        """The third review of #1088: only the bound of hitstop was pinned; push Infinity would have sent the target's x to NaN, and low and high could stop reaching hits. lift below 0 was refused,
+        so no ball could be spiked down."""
+        r = node(self.SETUP + """out.bad = {}; for (const [k, v] of [['push', 3001], ['push', Infinity], ['stun', 6], ['speed', 5001], ['lift', 5001], ['lift', -5001], ['shake', 3]]) { let e = null; const n = b.blows;
+            try { strike('punch', null, { [k]: v }); } catch (x) { e = x.message; } out.bad[k + v] = [!!e && /at most|number/.test(e), b.blows - n]; }
+          const ball = { x: 360, y: 450, r: 10, vx: 0, vy: 0 }; const t = i => {}; t.target = ball; strike('kick', t, { lift: -300 }); out.down = ball.vy;
+          const seen = []; const h = a.hits; a.hits = (q, o) => { seen.push(o && [o.low, o.high]); return h(q, o); }; b.place(380, 500, -1); strike('punch', null, { low: 0.1, high: 0.9 }); out.lh = seen[0];""")
+        self.assertTrue(all(v == [True, 0] for v in r['bad'].values()), r['bad'])
+        self.assertEqual((r['down'], r['lh']), (300, [0.1, 0.9]))

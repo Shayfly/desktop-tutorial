@@ -5,6 +5,45 @@
  ],
  "controls": [
   {
+   "id": "GA-L13",
+   "what": "the plan's 5\u05d2, third review of #1088: only hitstop keeps its bound: push Infinity sends the target to NaN",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "var MOST = { push: 3000, stun: 5, speed: 5000, lift: 5000, hitstop: 500, shake: 2 };",
+     "new": "var MOST = { hitstop: 500 };"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_every_bound_of_land_is_held_and_a_ball_may_be_sent_down"],
+   "expect_failed": ["test_every_bound_of_land_is_held_and_a_ball_may_be_sent_down"]
+  },
+  {
+   "id": "GA-L14",
+   "what": "the plan's 5\u05d2, third review of #1088: a ball cannot be sent down (lift below 0 refused)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "k === 'lift' ? -MOST.lift : 0",
+     "new": "0"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_every_bound_of_land_is_held_and_a_ball_may_be_sent_down"],
+   "expect_failed": ["test_every_bound_of_land_is_held_and_a_ball_may_be_sent_down"]
+  },
+  {
+   "id": "GA-L15",
+   "what": "the plan's 5\u05d2, third review of #1088: low and high no longer reach hits",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "['reach', 'low', 'high'].forEach(function (k) { if (p[k] !== undefined) q[k] = p[k]; });",
+     "new": "['reach'].forEach(function (k) { if (p[k] !== undefined) q[k] = p[k]; });"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::ABlowLandsInOneStepOrNotAtAll::test_every_bound_of_land_is_held_and_a_ball_may_be_sent_down"],
+   "expect_failed": ["test_every_bound_of_land_is_held_and_a_ball_may_be_sent_down"]
+  },
+  {
    "id": "GA-L7",
    "what": "the plan's 5\u05d2, second review of #1088: a sound the kit does not have hurts the target and only then throws",
    "mutations": [
