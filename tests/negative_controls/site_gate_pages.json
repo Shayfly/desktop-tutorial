@@ -61,8 +61,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "    for text, ratio in painted[\"low\"]:\n",
-     "new": "    for text, ratio in []:\n"
+     "old": "    for n, item in enumerate(painted[\"low\"]):\n",
+     "new": "    for n, item in []:\n"
     }
    ],
    "targets": [

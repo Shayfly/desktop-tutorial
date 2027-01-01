@@ -4,6 +4,7 @@ from .product_spec import ProductSpec
 from .change_policy import ChangeAssessment
 from .autonomous_core import AcceptanceFailure, ExecutionReport, Executor
 from .repository_patch import apply_patch
+from .verification_verdict import NOT_REPAIRABLE
 
 
 @dataclass(frozen=True)
@@ -251,6 +252,10 @@ def run_free_repair(*, spec: ProductSpec, repository: dict[str, str], assessment
     best_repo, best_report = repo, initial
     stop_reason = 'max_repair_rounds'
     while (report is None or not report.passed) and rounds < max_repair_rounds:
+        if failures and all(f.get('acceptance_id') in NOT_REPAIRABLE for f in failures):
+            stop_reason = 'not_verified'          # nothing to repair: the checks could not be run
+            break
+        failures = [f for f in failures if f.get('acceptance_id') not in NOT_REPAIRABLE]
         rounds += 1
         patch = repairer.repair(spec=spec, repo_summary=repo_summary(repo, failures), failures=failures)
         if not patch:

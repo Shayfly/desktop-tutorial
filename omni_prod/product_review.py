@@ -25,6 +25,7 @@ from .skills_runtime import applied_skills, checklist_for_review, static_finding
 
 # Critical probes are DECLARED in omni_prod.probe_manifest (critical: True), not hard-coded here (Michael condition 2).
 from .probe_manifest import is_critical  # noqa: E402
+from .verification_verdict import control_exceptions  # noqa: E402
 
 
 def _previously_quarantined(probe: str | None) -> str | None:
@@ -194,15 +195,23 @@ class ProductReviewExecutor:
         if self.claims is not None:
             system, user, max_tokens = self.claims.extend(repository, system, user, max_tokens)
         kwargs = dict(system=system, user=user, max_tokens=max_tokens)
-        try:
-            if getattr(self._gateway, 'accepts_task_tag', False):
-                data = self._gateway.complete_json(task='review', **kwargs)
-            else:
-                data = self._gateway.complete_json(**kwargs)
-        except Exception as exc:  # outage: say so, never invent a review
-            return [], {'reviewer': 'unavailable', 'error': f'{type(exc).__name__}: {exc}'[:300]}
-        if self.claims is not None:
-            self.claims.read(repository, data)
+        data = None
+        # a free design page (claims set): an answer the claims reading cannot use, or none, is asked for once more
+        for attempt in (1, 2):
+            try:
+                if getattr(self._gateway, 'accepts_task_tag', False):
+                    answer = self._gateway.complete_json(task='review', **kwargs)
+                else:
+                    answer = self._gateway.complete_json(**kwargs)
+            except Exception as exc:  # outage: say so, never invent a review
+                if data is not None:
+                    break
+                if attempt == 1 and self.claims is not None and not isinstance(exc, control_exceptions()):
+                    continue
+                return [], {'reviewer': 'unavailable', 'error': f'{type(exc).__name__}: {exc}'[:300]}
+            data = answer if data is None else data          # the findings are the first review's
+            if self.claims is None or not self.claims.read(repository, answer):
+                break
         usage = getattr(self._gateway, 'last_usage', None)
         meta = {'reviewer': 'model', 'model': getattr(usage, 'model', None)}
         items = data.get('findings') if isinstance(data, dict) else None

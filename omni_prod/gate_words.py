@@ -860,7 +860,7 @@ def key_of(acceptance_id, message='') -> str | None:
         return key
     if aid in WORDS:
         return aid
-    if aid == 'RESUME_UNVERIFIED':         # the chain could not be run again on a continued build (autonomous_core): no stage of its own, the same words
+    if aid in ('RESUME_UNVERIFIED', 'gate-FULL_PAGE_UNVERIFIED'):   # not run again on a continued build, or the page's facts not read: no stage of its own, the same words
         return 'LAYER_UNVERIFIED'
     for suffix in LAYER_SUFFIXES:
         if aid.endswith(suffix) and aid[:-len(suffix)] in WORDS:

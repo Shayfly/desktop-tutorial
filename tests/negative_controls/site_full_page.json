@@ -1536,6 +1536,339 @@
    "mutations": [{"file": "docs/design/samples/site-engine-sample.html", "old": "clamp(2.6rem,9.5vw,8.5rem)", "new": "clamp(2.6rem,13vw,12rem)"}],
    "targets": ["tests/test_site_full_page.py::TheControlsPressed::test_the_phone_number_fits_every_width_in_a_wider_fallback_font"],
    "expect_failed": ["test_the_phone_number_fits_every_width_in_a_wider_fallback_font"]
+  },
+  {
+   "id": "FB1",
+   "envs": [
+    "browser"
+   ],
+   "what": "a free page swipe carousel is read as controls off the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "'true' if swipe_strips else 'false'",
+     "new": "'false'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_a_swipe_carousel_of_links_is_reached_by_swiping_it"
+   ],
+   "expect_failed": [
+    "test_a_swipe_carousel_of_links_is_reached_by_swiping_it"
+   ]
+  },
+  {
+   "id": "FB2",
+   "envs": [
+    "browser"
+   ],
+   "what": "a strip that cannot be swiped is taken for one that can",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "!['auto', 'scroll'].includes(getComputedStyle(a).overflowX)",
+     "new": "!['auto', 'scroll', 'hidden'].includes(getComputedStyle(a).overflowX)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_a_strip_that_cannot_be_swiped_and_the_other_products_are_refused_as_before"
+   ],
+   "expect_failed": [
+    "test_a_strip_that_cannot_be_swiped_and_the_other_products_are_refused_as_before"
+   ]
+  },
+  {
+   "id": "FB3",
+   "envs": [
+    "browser"
+   ],
+   "what": "every product gets the swipe allowance",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "SCRIPT = build_script()\nSWIPE",
+     "new": "SCRIPT = build_script(swipe_strips=True)\nSWIPE"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_a_strip_that_cannot_be_swiped_and_the_other_products_are_refused_as_before"
+   ],
+   "expect_failed": [
+    "test_a_strip_that_cannot_be_swiped_and_the_other_products_are_refused_as_before"
+   ]
+  },
+  {
+   "id": "FB4",
+   "envs": [
+    "browser"
+   ],
+   "what": "a CSS scroll reveal is read without scrolling to it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "letters = page.evaluate(NOW_SEEN, k)",
+     "new": "letters = -1"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_what_a_css_scroll_reveal_shows_is_content"
+   ],
+   "expect_failed": [
+    "test_what_a_css_scroll_reveal_shows_is_content"
+   ]
+  },
+  {
+   "id": "FB5",
+   "envs": [
+    "browser"
+   ],
+   "what": "what stays hidden after scrolling is counted as seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if letters < 0:\n                still_lost",
+     "new": "if False:\n                still_lost"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_what_stays_hidden_after_scrolling_to_it_is_still_refused"
+   ],
+   "expect_failed": [
+    "test_what_stays_hidden_after_scrolling_to_it_is_still_refused"
+   ]
+  },
+  {
+   "id": "FB6",
+   "envs": [
+    "browser"
+   ],
+   "what": "a layer behind the words is not measured",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "ratio = painted_ratio(page, item) if n < PAINTED_MAX else None",
+     "new": "ratio = None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_white_text_over_what_is_painted_behind_it_is_read"
+   ],
+   "expect_failed": [
+    "test_white_text_over_what_is_painted_behind_it_is_read"
+   ]
+  },
+  {
+   "id": "FB7",
+   "envs": [
+    "browser"
+   ],
+   "what": "covered text passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if (seen.length < back.length / 100) return 1;",
+     "new": "if (seen.length < back.length / 100) return 21;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_text_that_cannot_be_read_as_painted_is_still_refused"
+   ],
+   "expect_failed": [
+    "test_text_that_cannot_be_read_as_painted_is_still_refused"
+   ]
+  },
+  {
+   "id": "FB8",
+   "envs": [
+    "browser"
+   ],
+   "what": "text readable only in part passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "back[Math.floor(back.length / 10)]",
+     "new": "back[back.length - 1]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_text_that_cannot_be_read_as_painted_is_still_refused"
+   ],
+   "expect_failed": [
+    "test_text_that_cannot_be_read_as_painted_is_still_refused"
+   ]
+  },
+  {
+   "id": "FB9",
+   "envs": [
+    "browser"
+   ],
+   "what": "only four candidates are measured and a fifth is never seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "return {low, weak: weak.slice(0, 4)}; }",
+     "new": "return {low: low.slice(0, 4), weak: weak.slice(0, 4)}; }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFreePagesLooks::test_a_real_unreadable_text_is_found_behind_four_that_only_looked_so"
+   ],
+   "expect_failed": [
+    "test_a_real_unreadable_text_is_found_behind_four_that_only_looked_so"
+   ]
+  },
+  {
+   "id": "FB10",
+   "what": "Hebrew figures of speech are refused as facts",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "plain = _IDIOMS.sub(' ', ' '.join(_masked(text, canon).split()))",
+     "new": "plain = ' '.join(_masked(text, canon).split())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFiguresOfSpeech::test_the_idioms_are_not_facts"
+   ],
+   "expect_failed": [
+    "test_the_idioms_are_not_facts"
+   ]
+  },
+  {
+   "id": "FB11",
+   "what": "an idiom is cleared in the middle of a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "_OPENS = r'(?:^|(?<=[.!?,;:–—]))\\s*'",
+     "new": "_OPENS = r'\\s*'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFiguresOfSpeech::test_their_factual_twins_stay_refused"
+   ],
+   "expect_failed": [
+    "test_their_factual_twins_stay_refused"
+   ]
+  },
+  {
+   "id": "FB12",
+   "what": "an unusable reading is not asked for again",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "for attempt in (1, 2):",
+     "new": "for attempt in (1,):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::TheReadingIsAskedTwice::test_an_unusable_reading_is_asked_for_once_more"
+   ],
+   "expect_failed": [
+    "test_an_unusable_reading_is_asked_for_once_more"
+   ]
+  },
+  {
+   "id": "FB13",
+   "what": "the reading is asked for a third time",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "for attempt in (1, 2):",
+     "new": "for attempt in (1, 2, 3):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::TheReadingIsAskedTwice::test_a_usable_reading_is_asked_for_once_and_the_asking_stops_at_two"
+   ],
+   "expect_failed": [
+    "test_a_usable_reading_is_asked_for_once_and_the_asking_stops_at_two"
+   ]
+  },
+  {
+   "id": "FB14",
+   "what": "an unread page is a page finding",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "'nothing in the page is to be changed') if f == NOT_READ",
+     "new": "'nothing in the page is to be changed') if False"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_it_fails_as_not_verified_and_a_broken_page_still_fails_as_a_page"
+   ],
+   "expect_failed": [
+    "test_it_fails_as_not_verified_and_a_broken_page_still_fails_as_a_page"
+   ]
+  },
+  {
+   "id": "FB15",
+   "what": "the build asks a repair of a page that was only not read",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "if report.failures and all(f.acceptance_id in NOT_REPAIRABLE for f in report.failures):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_the_build_asks_no_repair_of_the_page"
+   ],
+   "expect_failed": [
+    "test_the_build_asks_no_repair_of_the_page"
+   ]
+  },
+  {
+   "id": "FB16",
+   "what": "the unread facts are handed to the repairer with the real findings",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "failures = [f.__dict__ for f in report.failures if f.acceptance_id not in NOT_REPAIRABLE]",
+     "new": "failures = [f.__dict__ for f in report.failures]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_the_build_repairs_a_broken_page_and_never_hands_over_the_unread_facts"
+   ],
+   "expect_failed": [
+    "test_the_build_repairs_a_broken_page_and_never_hands_over_the_unread_facts"
+   ]
+  },
+  {
+   "id": "FB17",
+   "what": "a change asks a repair of a page that was only not read",
+   "mutations": [
+    {
+     "file": "omni_prod/modifier_engine.py",
+     "old": "if failures and all(",
+     "new": "if False and all("
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_a_change_asks_no_repair_of_the_page_either"
+   ],
+   "expect_failed": [
+    "test_a_change_asks_no_repair_of_the_page_either"
+   ]
+  },
+  {
+   "id": "FB18",
+   "what": "a page too long to read is called not verified",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if report.passed and self.claims.too_long(html):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::APageThatWasNotReadIsNotRepaired::test_a_page_too_long_to_read_is_the_pages_own_fault"
+   ],
+   "expect_failed": [
+    "test_a_page_too_long_to_read_is_the_pages_own_fault"
+   ]
   }
  ]
 }

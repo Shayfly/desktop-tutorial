@@ -64,7 +64,9 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was 95c2ba32.
 # 2026-12-30 (header-covered-visual-qa, declared in docs/identity/allowed-identity-changes.json, prepared for the owner's
 # signature): the visual QA script also finds content painted over a sticky or fixed top bar. Was 96a7ba82.
-BASELINE_DIGEST = '904527e1fc1255893c21e4f404a998fa416fac81d6ea33778271370719949b4e'
+# 2027-01-01 (free-page-false-blocks; its identity entry is unsigned and not in the file: the owner signs and adds it): the free
+# design route's swipe strips, claims reading and not-verified stop (ten files of the gates' closure and app.js). Was 904527e1.
+BASELINE_DIGEST = '7ad01ca5f1495f3c097612c85d64ff93c62569d3a0e44e35606ae87180754c0e'
 
 
 def _digest(flag: str) -> str:
