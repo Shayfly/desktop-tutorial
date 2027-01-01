@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/agentic_repair.py",
-     "old": "system, schema = _SYSTEM + _PRESERVE, _OFFSET_SCHEMA",
-     "new": "system, schema = _SYSTEM, _OFFSET_SCHEMA"
+     "old": "kwargs.update(system=_SYSTEM + _PRESERVE, schema=_OFFSET_SCHEMA)",
+     "new": "kwargs.update(schema=_OFFSET_SCHEMA)"
     }
    ],
    "targets": [
@@ -231,8 +231,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_review.py",
-     "old": "*self.failures_for(verdict), *verdict.get('gate_failures', ())",
-     "new": "*self.failures_for(verdict),"
+     "old": "failures += [f.__dict__ for f in verdict.get('gate_failures', ())]",
+     "new": "pass"
     }
    ],
    "targets": [

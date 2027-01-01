@@ -247,10 +247,8 @@ class AgenticRepairAgent:
         base = repo_summary.get('_repository') if isinstance(repo_summary, dict) else None
         if not isinstance(base, dict) or not base:
             return self.fallback.repair(spec=spec, repo_summary=repo_summary, failures=failures)
-        system, schema = _SYSTEM, ACTION_SCHEMA
         if self.preserve_design:
             from .site_content.design_loss import rules_for
-            system, schema = _SYSTEM + _PRESERVE, _OFFSET_SCHEMA
             failures = [{**f, 'css_rules': rules} if (rules := rules_for(base, f.get('message', ''))) else f
                         for f in failures]
             failures += self._look(base, failures)
@@ -272,8 +270,10 @@ class AgenticRepairAgent:
             }
             try:
                 user, cache_breaks = step_prompt(payload)
-                kwargs = dict(system=system, user=user, max_tokens=32000,
-                              schema=schema)
+                kwargs = dict(system=_SYSTEM, user=user, max_tokens=32000,
+                              schema=ACTION_SCHEMA)
+                if self.preserve_design:
+                    kwargs.update(system=_SYSTEM + _PRESERVE, schema=_OFFSET_SCHEMA)
                 kwargs.update(self._step_kwargs())
                 if getattr(self.gateway, 'accepts_cache_breaks', False):
                     kwargs['cache_breaks'] = cache_breaks

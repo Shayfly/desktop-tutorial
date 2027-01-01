@@ -568,7 +568,7 @@ class ReviewStage:
                 if verdict['verdict'] == 'pass':
                     record['status'] = 'passed'
                     break
-                if sum(1 for r in record['returns'] if not r.get('correction')) >= MAX_RETURNS:
+                if len(record['returns']) >= MAX_RETURNS:
                     record.update(status='returns_exhausted',
                                   note=f'{MAX_RETURNS} returns made; the last version that passed every gate ships with '
                                        f'these findings open')
@@ -607,7 +607,9 @@ class ReviewStage:
         record.update(calls=self.reviewer.calls, cost_usd=str(self.reviewer.spent()),
                       screenshots_taken=len(record['screenshots']), result='replaced' if replaced else 'unchanged',
                       shipped=_sha(repo))
-        return _replaced(result, repo, report) if replaced else result
+        if not replaced:
+            return result
+        return _replaced(result, repo, report)
 
     def _correct(self, core, spec, verdict: dict, result):
         """One correction of a design return the gates refused (OMNI_SITE_DESIGN_SAFE_REPAIR=owner, a free page, once a
@@ -712,7 +714,8 @@ class ReviewStage:
         if 'lost' in verdict:
             failures = [f.__dict__ for f in _lost_design(verdict['lost'])]
         else:
-            failures = [f.__dict__ for f in (*self.failures_for(verdict), *verdict.get('gate_failures', ()))]
+            failures = [f.__dict__ for f in self.failures_for(verdict)]
+            failures += [f.__dict__ for f in verdict.get('gate_failures', ())]     # a correction (_correct)
         self.__dict__.pop('refused', None)
         transform = getattr(core, 'repository_transform', None)
         if transform is not None and hasattr(transform, 'redact_text'):
@@ -780,7 +783,10 @@ class ReviewStage:
             raise ReturnFailed('verification_error', f'{type(exc).__name__}: {exc}'[:300]) from exc
         observed = core._observed_failures(new)
         unwanted = accept(candidate) if accept is not None and new.passed else ''
-        core._snapshot(index, candidate, new, 'passed' if new.passed and not unwanted else 'discarded', observed)
+        if unwanted:
+            core._snapshot(index, candidate, new, 'discarded', observed)
+        else:
+            core._snapshot(index, candidate, new, 'passed' if new.passed else 'discarded', observed)
         entry.update(to_sha256=_sha(candidate), gates_passed=bool(new.passed), spent=self._ledger_since(mark))
         if not new.passed:
             _restore(state)

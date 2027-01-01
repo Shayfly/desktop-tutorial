@@ -36,7 +36,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from dataclasses import replace
 
 from .model_gateway import ANTHROPIC_EFFORT_LEVELS
 
@@ -110,7 +111,7 @@ def boost_first_repair(gateway) -> bool:
     stage = plan.stages['repair']
     first = tuple(dict.fromkeys(stage.after[:1] + stage.first))
     gateway.stage_plan = replace(plan, stages={**plan.stages, 'repair': replace(
-        stage, first=first, image_models=(SONNET, GEMINI_FLASH))})
+        stage, first=first, image_models=MEASUREMENT_PLAN['review'].image_models)})
     return True
 
 
