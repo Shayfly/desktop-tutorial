@@ -54,6 +54,54 @@ INSPECTOR_JS = r"""(function () {
     }
     return parts.join(' > ');
   }
+  // E1: a semantic path, not an ordinal CSS selector or a mutable text label.
+  // Keep this allowlist and its limits in sync with visual_edit.py.
+  function markerChain(el) {
+    var keys = ['data-148-part','data-148-item','data-148-field','data-148-asset'];
+    var path = [], size = 0, depth = 0;
+    while (el && el.nodeType === 1) {
+      if (++depth > 128) return null;
+      var attrs = {};
+      for (var i = 0; i < keys.length; i++) {
+        if (el.hasAttribute(keys[i])) attrs[keys[i]] = el.getAttribute(keys[i]);
+      }
+      if (!Object.keys(attrs).length && el.id) attrs.id = el.id;
+      var names = Object.keys(attrs);
+      if (!names.length && depth === 1) return [];
+      if (names.length) {
+        for (var j = 0; j < names.length; j++) {
+          var value = attrs[names[j]];
+          if (value.length > 200) return null;
+          size += value.length;
+        }
+        path.unshift({tag: el.tagName.toLowerCase(), attrs: attrs});
+        if (path.length > 32 || size > 4096) return null;
+      }
+      el = el.parentElement;
+    }
+    return path;
+  }
+  function normalize(v, n) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, n).trimEnd(); }
+  function visibleText(el) {
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return ''; // never form values
+    return normalize(el.innerText || el.textContent, 160);
+  }
+  function livePeers(el, path, attrs, classes, text) {
+    var peers = document.getElementsByTagName(el.tagName), markerCount = 0, matches = 0;
+    if (!path || peers.length > 4096) return null;
+    var key = JSON.stringify(path);
+    var keys = Object.keys(attrs);
+    for (var i = 0; i < peers.length; i++) {
+      var peer = peers[i];
+      if (JSON.stringify(markerChain(peer)) !== key) continue;
+      markerCount++;
+      if (!keys.every(function(k) { return normalize(peer.getAttribute(k), 200) === normalize(attrs[k], 200); })) continue;
+      if (text && visibleText(peer) !== text) continue;
+      if (!text && !keys.length && !classes.every(function(c) { return peer.classList.contains(c); })) continue;
+      matches++;
+    }
+    return markerCount ? { markerCount: markerCount, matches: matches } : null;
+  }
   function describe(el) {
     var attrs = {}, keys = ['name','type','href','src','placeholder','aria-label','data-testid','role','title','alt','for'];
     for (var i = 0; i < keys.length; i++) { var v = el.getAttribute(keys[i]); if (v) attrs[keys[i]] = String(v).slice(0, 200); }
@@ -61,9 +109,17 @@ INSPECTOR_JS = r"""(function () {
     var r = el.getBoundingClientRect();
     var text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160);
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') text = '';  // never form values
+    text = text.trimEnd();
+    var classes = Array.prototype.slice.call(el.classList, 0, 8);
+    var path = markerChain(el), peers = livePeers(el, path, attrs, classes, text);
     var htmlCopy = el.cloneNode(false).outerHTML.replace(/\svalue="[^"]*"/g, '').slice(0, 400);
     return { tag: el.tagName.toLowerCase(), id: el.id || '', classes: Array.prototype.slice.call(el.classList, 0, 8),
              attrs: attrs, text: text, path: cssPath(el), html: htmlCopy, page: location.pathname,
+             text_transform: getComputedStyle(el).textTransform,
+             marker_path: peers ? path : null,
+             marker_peers: peers && path.length ? peers.markerCount : 0,
+             fallback_matches: peers ? peers.matches : 0,
+             fallback_ambiguous: !peers || peers.matches > 1,
              rect: { x: r.left, y: r.top, w: r.width, h: r.height }, viewport: { w: innerWidth, h: innerHeight } };
   }
   function ensureBox() {
