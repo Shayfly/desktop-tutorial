@@ -912,6 +912,7 @@ class State:
     record: dict = field(default_factory=lambda: {'schema': MANIFEST_ROUTE, 'rounds': 0, 'findings': []})
     brief: dict | None = None                    # the director's brief of this build (core.site_brief)
     assets: list = field(default_factory=list)   # the pictures that exist on this build (core.site_assets)
+    logos: list = field(default_factory=list)    # the customer's own logo files (free_page_logo.logos_of); [] = the name in type
 
 
 def _models_own(path: str) -> bool:
@@ -1048,6 +1049,9 @@ class FullPageTransform:
         state.brief = getattr(self._core, 'site_brief', None)
         state.assets = assets_of(self._core)
         out = pinned(repository, state, getattr(self._core, 'design_contract', None) or state.route.contract)
+        from . import free_page_logo
+        out.update({p: free_page_logo.with_icons(t, self._core) for p, t in out.items()
+                    if p.startswith('public/') and p.endswith('.html') and p != LEGAL.LEGAL_PAGE and isinstance(t, str)})
         if LEGAL.LEGAL_PAGE in out:         # the review and the gate: this text is the platform's, a changed one is a finding
             self._core.site_legal_written[LEGAL.LEGAL_PAGE] = hashlib.sha256(out[LEGAL.LEGAL_PAGE].encode('utf-8')).hexdigest()
         return out
@@ -1119,6 +1123,11 @@ def rules_text(state: State, brief=None, assets=()) -> str:
         'Each dish or product shows the price the customer wrote for that very item, next to its name. State nothing about the '
         'business the customer did not write: no certification, allergen, accessibility, opening day, delivery area or name of a person.',
     ]
+    logos = getattr(state, 'logos', None)
+    if logos:
+        from . import free_page_logo
+        at = next(i for i, line in enumerate(lines) if line.startswith('The brand is the business name set in type.'))
+        lines[at] = free_page_logo.rule(logos, sheet.name)
     if state.order_names:
         lines.append('The customer gave this outline; inside <main> these headings appear exactly and in this order: '
                      + ' | '.join(state.order_names))
@@ -1193,6 +1202,8 @@ class FullPageArchitect:
     def create_spec(self, prompt, *args, **kwargs):
         from ..product_architect import ProductArchitect
         from ..product_spec import ProductSpec
+        from . import free_page_logo
+        self.core.full_page.logos = free_page_logo.logos_of(self.core, self.core.full_page.prompt)
         if getattr(self.core, 'site_brief', None) is not None:
             prompt = one_design(prompt)
         data = ProductArchitect._content_only_spec(prompt, self.core.full_page.route.title).to_dict()
@@ -1239,6 +1250,7 @@ class FullPageGate:
         self._inner, self.canon, self.record = inner, canon, record
         self.frozen, self.platform_files = frozen, platform_files
         self.names, self.platform_pictures, self.changed = names, platform_pictures, changed
+        self.logos = None        # () -> the customer's logo files (free_page_logo); None: this chain does not ask about a logo
         self.claims = claims     # claims.ClaimsReader the product review feeds; None: this chain has no model reviewer
         self.mode = 'block'      # on the instance: the writer's own run (codegen_tools) reads it to run this gate
 
@@ -1264,6 +1276,7 @@ class FullPageGate:
                 findings += self.changed(html, repository)
             findings += self.tried(repository, html, report)
             findings += self.claimed(html, report)
+            findings += self.logo_seen(repository, report)
             self.record['advice'] = (advice(html, brief) + getattr(self, 'weak', []))[:MAX_FINDINGS]
         self.record['rounds'] = self.record.get('rounds', 0) + 1
         self.record['findings'] = findings[:MAX_FINDINGS]
@@ -1277,6 +1290,16 @@ class FullPageGate:
             failures = free_pages.hinted(self.canon, failures)
         return replace(report, passed=False, failures=tuple(report.failures) + failures)
 
+
+    def logo_seen(self, repository, report) -> list[str]:
+        """The customer's own logo is on the home page and a visitor sees it (free_page_logo)."""
+        from . import free_page_logo
+        from .render import PAGE
+        logos, html = self.logos() if self.logos else [], repository.get(PAGE)
+        if not logos or not isinstance(html, str):
+            return []
+        lost = free_page_logo.missing([a.get('src', '') for t, a in parse(html).tags if t == 'img'], logos)
+        return lost or free_page_logo.tried(repository, logos, getattr(self._inner, '_run', None), self.record, passed=report.passed)
 
     def claimed(self, html: str, report) -> list[str]:
         """What the model reviewer read on this very page, as verified by code (claims.py). A page that passed everything
@@ -1407,7 +1430,7 @@ def install(engine, *, prompt: str, route) -> State:
     domain = domain_by_slug(route.domain) if route.domain else None
     names = [] if screens_delegated(prompt) else [route.outline_titles[k] for k in route.order or () if k in route.outline_titles]
     canon = canon_of(prompt, wa=wa_url(sheet), year=route.year, domain=domain['slug'] if domain else None)
-    from . import free_page_skills, free_pages
+    from . import free_page_logo, free_page_skills, free_pages
     pages = free_pages.pages_of_prompt(prompt)
     if pages:
         canon['pages'] = [list(p) for p in pages]
@@ -1441,6 +1464,7 @@ def install(engine, *, prompt: str, route) -> State:
         return {path: kit[name].decode('utf-8') for name, path in SITE_FILES.values() if name in kit and path.endswith('.svg')}
     core.executor = FullPageGate(core.executor, canon, state.record, names=names_of, platform_pictures=platform_pictures,
                                  claims=_claims_of(core.executor, canon))
+    core.executor.logos = lambda: free_page_logo.logos_of(core, prompt)
     _LOG.info('SITE_FULL_PAGE installed domain=%s', canon['domain'])
     return state
 

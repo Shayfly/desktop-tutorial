@@ -1363,15 +1363,21 @@ class EngineArt:
     def writer_text(self) -> str:
         """What the page writer is told (the spec requirement SITE-ASSETS): the pictures that EXIST, each with its place; never a missing one."""
         import json
+        from .site_content.free_page_logo import logos_of
+        logo = bool(logos_of(self.core, self.prompt))         # the one picture that is not in this list: FULL-PAGE-RULES gives its address
         rows = [{'id': r['id'], 'src': r['marker'], 'alt': r['alt'], 'width': r['width'], 'height': r['height'], 'role': r['role'], 'place': r['place'],
                  'loading': 'lazy' if r['lazy'] else 'eager'} for r in self.records if r['source'] == 'generated']
         if not rows:
-            return ('No picture was made for this page: place no picture of your own and draw none in code.')
+            return ('No picture was made for this page: place no picture of your own and draw none in code.'
+                    + (LOGO_EXCEPTION if logo else ''))
         return ('The pictures of this page, already made (JSON). Put each one in an <img> with exactly this src, alt, width and height, with '
                 'data-148-asset="<id>", inside the section whose id is the part of `place` after the "/" (the logo in the header), and add '
-                'loading="lazy" where `loading` says lazy (never on the others). Use no other picture and draw none in code:\n'
+                'loading="lazy" where `loading` says lazy (never on the others). Use no other picture and draw none in code'
+                + (f' ({LOGO_EXCEPTION.strip()})' if logo else '') + ':\n'
                 + json.dumps(rows, ensure_ascii=False))
 
+
+LOGO_EXCEPTION = ' The customer\'s own logo is the exception: show it as FULL-PAGE-RULES says.'
 NO_BUILD_ID = 'the build has no id to key its pictures by, so nothing was asked (the worker sets site_art_build_id before the gates)'
 
 
