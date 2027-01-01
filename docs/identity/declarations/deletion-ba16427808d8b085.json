@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "92072c83529230f92f2ad631dc4a7fc514d8a83d910a189ad7742f4632cc6ca3",
+ "reason": "The games-quality plan of 2026-12-30, 5א: lines rewritten to carry the strike's measured reach on its frame of contact (one more key or field on the same line). Nothing is removed.",
+ "pr": "1069",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-31 (he answered yes to signing the four declarations of #1069): the change upgrades the system. Why: a strike hits where the drawn arm or leg reaches; Claude Code checked that the rewritten lines only add text."
+}

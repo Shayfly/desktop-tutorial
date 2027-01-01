@@ -799,3 +799,27 @@ def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceili
     assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
     with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
         GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))
+
+
+def test_the_reach_on_the_frame_of_the_hit_is_measured_as_a_share_of_the_standing_height():
+    """The games-quality plan of 2026-12-30, 5א: the arm of _strike() goes 80 px past a body 56 wide and 140 tall, so on the frame of the hit it is about (28 + 78) / 140 of the height from the
+    middle of the legs; the white speed line is not the arm; a motion that is not a strike has no reach. Studio.actor hits uses it (tests/test_game_actor.py::TheReachIsTheClipsOwnFrameOfContact)."""
+    plain = GM.make_motion(mp4_of(_strike()), role='rival', motion='strike-a', loop=False, in_place=False)
+    lines = GM.make_motion(mp4_of(_strike(speed_line=True)), role='rival', motion='strike-a', loop=False, in_place=False)
+    assert plain.reach is not None and 0.65 <= plain.reach <= 0.85 and plain.report['hit_reach'] == plain.reach, plain.reach
+    assert lines.reach is not None and abs(lines.reach - plain.reach) < 0.05
+    assert GM.make_motion(mp4_of(_strike()), role='rival', motion='hit', loop=False, in_place=True).reach is None
+
+
+def test_a_lunge_and_a_low_kick_are_measured_from_where_the_game_draws_him():
+    """The review of #1069: the reach was measured from the legs of the frame of the hit. A body that slides forward in its strike (a lunge, 40 px) then reached short of the fist drawn,
+    and a kick at the height of the knee pulled that middle toward the foot (0.41 against the constant 0.6). Now both are measured from the first frame's legs, where the game puts him."""
+    plain = GM.make_motion(mp4_of(_strike()), role='rival', motion='strike-a', loop=False, in_place=False).reach
+    def lunge(n=24, reach=lambda i: min(i * 6, 80) if i < 14 else max(0, 80 - (i - 14) * 20)):
+        return [frame(box=(100 + min(i, 13) * 3, 60, 156 + min(i, 13) * 3, 200), extra=lambda d, i=i, x=156 + min(i, 13) * 3: d.rectangle((x, 100, x + max(4, reach(i)), 112), fill=(220, 120, 40))) for i in range(n)]
+    slid = GM.make_motion(mp4_of(lunge()), role='rival', motion='strike-a', loop=False, in_place=False).reach          # the body slides 39 px forward by the blow
+    def low(n=24, reach=lambda i: min(i * 6, 80) if i < 14 else max(0, 80 - (i - 14) * 20)):
+        return [frame(box=(100, 60, 156, 200), extra=lambda d, i=i: d.rectangle((156, 185, 156 + max(4, reach(i)), 196), fill=(220, 120, 40))) for i in range(n)]
+    kick = GM.make_motion(mp4_of(low()), role='rival', motion='strike-b', loop=False, in_place=False).reach
+    assert slid is not None and plain is not None and slid > plain + 0.05, (plain, slid)          # 39 px of a 140 px figure is 0.075 more
+    assert kick is not None and abs(kick - plain) < 0.05, (plain, kick)          # the leg reaches as far as the arm: the same reach, not two thirds of it

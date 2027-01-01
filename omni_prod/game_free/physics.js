@@ -107,7 +107,7 @@
       if (g.ownMotions) {      // OMNI_GAME_BUTTONS: a strike is never shown as the OTHER strike (a kick that punched); without its own video the standing picture stays
         var other = OTHER_STRIKE[word === 'kick' && C.sport ? 'sport-kick' : word]; if (other) { var punches = other === 'strike-a' && g.motionInfo(role, 'strike-a'), has = !!punches && punches.own;          // the kit shows "attack" with the video of the punch
           names = names.filter(function (n) { return n !== other && !(has && n === 'attack'); }); stands = has; } }
-      for (var i = 0; i < names.length; i++) { m = g.motionInfo(role, names[i]); if (m && m.own) return { state: names[i], own: true, seconds: m.seconds, hitAt: m.hitAt }; }
+      for (var i = 0; i < names.length; i++) { m = g.motionInfo(role, names[i]); if (m && m.own) return { state: names[i], own: true, seconds: m.seconds, hitAt: m.hitAt, reach: m.reach === undefined ? null : m.reach }; }
       return { state: stands || g.motionInfo(role, 'idle') ? 'idle' : pose || 'idle', own: false, seconds: 0, hitAt: null }; }
     a.shows = function (word) { return find(word).own; };          // is there a video of its own for this word
     // window.__art.planned: the roles whose videos follow a motion plan (game_motion_plan). Only for them does a missing video mean "this motion does not exist"
@@ -164,6 +164,8 @@
     a.hits = function (target, p) {
       p = p || {}; options(p, ['word', 'reach', 'low', 'high'], 'hits'); var word = p.word || act && act.word, t = tall('hits'); if (!word) no('hits is asked on the step of ev.contact, or with {word}'); known(word); if (NOT_A_STRIKE.indexOf(word) >= 0) no('hits: ' + word + ' is not a strike');
       var R = Object.prototype.hasOwnProperty.call(REACH, word) ? REACH[word] : REACH.attack, reach = number(p.reach === undefined ? R[0] * t : p.reach, 'reach', 0), low = number(p.low === undefined ? R[1] * t : p.low, 'low', 0), high = number(p.high === undefined ? R[2] * t : p.high, 'high', 0);
+      var drawn = p.reach === undefined && (act && act.kind === 'strike' && act.word === word ? act.m : find(word));      // the plan's 5א: the reach of the clip's own frame of contact, when Google drew this strike
+      if (drawn && drawn.own && typeof drawn.reach === 'number' && isFinite(drawn.reach) && drawn.reach > 0) reach = drawn.reach * t;
       if (high <= low) no('hits: high must be above low'); if (C.above && (p.low !== undefined || p.high !== undefined)) no('hits: low and high are for a game seen from the side');
       if (!target || typeof target !== 'object') no('hits(target): an actor, a box {x, y, w, h} or a ball {x, y, r}'); if (target === a) return null;
       var arm = { x: a.face > 0 ? a.x : a.x - reach, y: a.y - a.lift - high, w: reach, h: high - low }, b = typeof target.body === 'function' ? target.body() : target, ball = b && b.r !== undefined; if (!b) return null;

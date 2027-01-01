@@ -48,6 +48,7 @@ class Motion:
     ax: float = 0.5         # where the BODY stands in a frame, as a share of the frame's width (the first frame's legs): the game draws the frame with this point at the character's x, so the body does not jump sideways when the reach of a strike widens the frame
     pp: bool = False        # the strip is played forward and then back (a breath taken end to end): no seam
     ref_h: int = 0          # the height of the standing figure in the clip's own pixels (the clip's first frame: the picture the clip was asked from): the game scales every motion by src_h / ref_h, so a motion no longer depends on another one being there
+    reach: float | None = None  # a strike: how far the arm or leg is on the frame of the hit, from the body's middle, as a share of the standing height ref_h (the games-quality plan, 5א)
     hit: int | None = None  # a strike: the index (in this strip) of the first frame where the arm or leg is at 97.5% of its farthest reach (the frame the opponent reacts to); None for the others
     clip: bytes | None = None        # only with clip=True: the same motion as a short MP4 on the green (cut_clip), played in place of the strip on a phone that can
     clip_box: tuple | None = None    # where the clip's picture lies over a strip frame, as shares of the frame: (left, top, width, height)
@@ -357,6 +358,27 @@ def _hit_index(keyed: list):
         reach.append(max(abs(cols[0] - mid), abs(cols[-1] - mid)))
     top = max(reach)
     return next(i for i, r in enumerate(reach) if r >= HIT_SHARE * top) if top > 0 else None
+
+
+def _hit_reach(keyed: list, hit, ref_h: int, origin: float):
+    """The games-quality plan of 2026-12-30, 5א: how far the strike reaches on its frame of the hit, as a share of the standing height ref_h, measured from `origin`: the point of that frame
+    the game draws at the character's x (the legs of the first frame, where `ax` puts him; for an in-place motion the legs of this frame). So a lunge is measured to the fist the player sees,
+    and a low kick is not measured from a middle the kicking leg has pulled toward the foot (review of #1069). The white speed lines are left out, as _hit_index leaves them out.
+    None for a reach beyond 3 heights: that is a projectile or a flash, not an arm, and the game keeps its constant (the motion is not refused for it)."""
+    if hit is None or not ref_h:
+        return None
+    import numpy as np
+    im = keyed[hit][0]
+    px = np.asarray(im.resize((max(1, im.width // 4), max(1, im.height // 4))), dtype='int16')
+    rgb = px[:, :, :3]
+    pale = (rgb.min(axis=2) > 200) & (rgb.max(axis=2) - rgb.min(axis=2) < 30)          # the white speed lines, as _hit_index leaves them out
+    figure = (px[:, :, 3] > 40) & ~pale
+    cols = np.nonzero(figure.any(axis=0))[0]
+    if len(cols) == 0:
+        return None
+    scale = im.width / px.shape[1]
+    share = float(max(abs(cols[0] * scale - origin), abs((cols[-1] + 1) * scale - origin))) / ref_h
+    return round(share, 4) if share <= 3 else None
 
 
 def _active_range(frames: list) -> tuple:
@@ -736,6 +758,7 @@ def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int 
     ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))
     ref_h = _standing_height(first_frame, keyed)
     hit = _hit_index(keyed) if (motion in STRIKE_MOTIONS or motion.startswith(MV.MOVE_PREFIX)) and not loop else None
+    reach = _hit_reach(keyed, hit, ref_h, centres[hit] if in_place else centres[0]) if hit is not None else None
     mp4, box, clip_s, missing = None, None, 0.0, None
     if clip:
         n = len(usable)
@@ -747,8 +770,8 @@ def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int 
             mp4, box = cut_clip(decoded[start:start + n], _pick(list(range(n)), frames), placements, union, placed[0].size, sequence, clip_s, label)
         except VideoError as exc:          # the strip is good: it plays, and the report says why there is no clip
             missing = str(exc)[:200]
-    return Motion(clip=mp4, clip_box=box, clip_s=round(clip_s, 4), clip_missing=missing, strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, pp=pingpong, hit=hit,
-                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1], 'seconds': round(cycle[1] * per, 2)} if cycle else None), 'pingpong': pingpong, 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS,
+    return Motion(clip=mp4, clip_box=box, clip_s=round(clip_s, 4), clip_missing=missing, strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, pp=pingpong, hit=hit, reach=reach,
+                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1], 'seconds': round(cycle[1] * per, 2)} if cycle else None), 'pingpong': pingpong, 'hit_frame': hit, 'hit_reach': reach, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS,
                           **({'mirrored': mirrored, 'colour': {**colour, 'end_frames_left_out': list(trimmed)}} if base is not None else {})})
 
 
@@ -1583,7 +1606,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if what == 'motion':
             path = MOTION_PATH.format(role=key, motion=extra)
             art.files[path] = (value.strip, MOTION_MIME)
-            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'pp': True} if value.pp else {}), **({'hit': value.hit} if value.hit is not None else {})}
+            art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'pp': True} if value.pp else {}), **({'hit': value.hit} if value.hit is not None else {}), **({'reach': value.reach} if getattr(value, 'reach', None) is not None else {})}
             rep['motions'].append({**value.report, 'path': path, **facts, **(carry_clip(key, extra, value) if clips else {})})
         else:
             path = LIVE_PATH.format(n=key)
@@ -1738,7 +1761,7 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
             raise ValueError(f'.omni/art.json motions entries are {{role, motion, path, frames, fw, fh, fps, src_h}}, not {m!r}')
         if m['path'] not in repository:
             raise ValueError(f'.omni/art.json names the motion file {m["path"]!r} and the repository does not hold it')
-        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({k: m[k] for k in ('ax', 'ref_h') if k in m}), **({'pp': True} if m.get('pingpong') else {}), **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
+        motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({k: m[k] for k in ('ax', 'ref_h') if k in m}), **({'pp': True} if m.get('pingpong') else {}), **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {}), **({'reach': m['hit_reach']} if isinstance(m.get('hit_reach'), float) else {})}
         if isinstance(m.get('clip'), dict):
             if not all(k in m['clip'] for k in ('path', 'box', 's')) or m['clip']['path'] not in repository:
                 raise ValueError(f'.omni/art.json names a motion clip the repository does not hold, or without path, box and s: {m["clip"]!r}')

@@ -375,3 +375,17 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+class TheReachIsTheClipsOwnFrameOfContact(unittest.TestCase):
+    """The games-quality plan of 2026-12-30, 5א: a blow reached one constant share of the height (a punch half of it) whatever Google drew. When the clip of the strike carries its measured
+    reach on the frame of contact (game_motion._hit_reach, given by g.motionInfo as reach), that is the reach: a body just inside it is hit, one just outside is not. tall 200, a body 60 wide,
+    so with a drawn reach of 0.62 the near side of a body at x 453 is inside (300 + 124) and at 455 outside. Mutation: tests/negative_controls/game_actor.json, GA-R1."""
+
+    def test_a_hit_just_inside_the_drawn_reach_lands_and_one_just_outside_does_not(self):
+        r = node("""const g = world(M), info = g.motionInfo; g.motionInfo = (role, s) => { const i = info(role, s); return i && s === 'strike-a' ? Object.assign(i, { reach: 0.62 }) : i; };
+          const a = A(g, 'hero', { x: 300, y: 500, tall: 200 }), b = A(g, 'foe', { x: 453, y: 500, face: -1, tall: 200 }); const at = x => { b.place(x, 500, -1); return a.hits(b, { word: 'punch' }) !== null; };
+          out.inside = at(453); out.outside = at(455); out.given = (b.place(455, 500, -1), a.hits(b, { word: 'punch', reach: 200 }) !== null);
+          a.act('punch'); for (let i = 0; i < 30; i++) { const ev = step(g, a); if (ev.contact) { b.place(453, 500, -1); out.contact = a.hits(b) !== null; b.place(455, 500, -1); out.miss = a.hits(b); } }
+          const c = A(world(M), 'hero', { x: 300, y: 500, tall: 200 }), d = A(world(M), 'foe', { x: 429, y: 500, face: -1, tall: 200 }); out.constant = c.hits(d, { word: 'punch' }) !== null; d.place(431, 500, -1); out.constantOut = c.hits(d, { word: 'punch' });""")
+        self.assertEqual(r, {'inside': True, 'outside': False, 'given': True, 'contact': True, 'miss': None, 'constant': True, 'constantOut': None})
