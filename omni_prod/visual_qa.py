@@ -9,6 +9,8 @@ a DOM audit runs. Findings are measured, never inferred from pixels alone:
   h_overflow        the page scrolls sideways (wider than the viewport)
   offscreen_control a button/link/field lies outside the viewport horizontally
   overlap           two visible controls cover each other
+  header_covered    content painted over a sticky or fixed top bar while the page scrolls, or text read through a
+                    see-through one
   float_overlap     a fixed/sticky element (a floating WhatsApp or call button, a header) covers a control or a line of text
                     that cannot be scrolled clear of it, is larger than FLOAT_LIMITS['max_float_px'], or the page keeps no
                     bottom padding for it; measured while the page is scrolled, on "/" and the pages its own links reach
@@ -51,7 +53,7 @@ log = logging.getLogger(__name__)
 VISUAL_FAILURE_ID = 'VISUAL'
 VIEWPORTS = {'desktop': {'width': 1440, 'height': 900, 'mobile': False},
              'mobile': {'width': 390, 'height': 844, 'mobile': True}}
-RULES = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap', 'clipped_text', 'small_touch', 'broken_image', 'unnamed_control',
+RULES = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'header_covered', 'float_overlap', 'clipped_text', 'small_touch', 'broken_image', 'unnamed_control',
          'unlabelled_field', 'low_contrast', 'tiny_text', 'missing_lang', 'rtl_mismatch', 'positive_tabindex',
          'console_error')
 
@@ -191,6 +193,126 @@ AUDIT = r"""(mobile) => {
   }
   return {findings: F, text_elements: checked, controls: controls.length, scroll_width: doc.scrollWidth};
 }"""
+# 2026-12-30, the owner's live one-page site: at the start of the scroll the hero's title and buttons were drawn over the
+# sticky top bar. A top bar is what is sticky or fixed at the top, wide and low; the page is scrolled and the browser is asked
+# what is on top at points of the bar. Another bar, and anything inside a fixed element (a menu, a dialog, a floating button),
+# may cover it; content that scrolls may not, nor may its words show through a see-through bar.
+HEADER_AUDIT = r"""() => {
+  const vw = innerWidth, vh = innerHeight, root = document.documentElement, body = document.body;
+  const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '');
+  const shown = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+  const faint = (e) => { let o = 1; for (let a = e; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity); return o < 0.2; };
+  const alpha = (c) => { const m = c.match(/[\d.]+/g); return !m ? 0 : m.length > 3 ? parseFloat(m[3]) : 1; };
+  const painted = (s) => s.backgroundImage !== 'none' || alpha(s.backgroundColor) > 0.1 || (!!s.backdropFilter && s.backdropFilter !== 'none');
+  const backed = (e) => painted(getComputedStyle(e)) || ['::before', '::after'].some(p => { const s = getComputedStyle(e, p); return s.content !== 'none' && painted(s); });
+  const MEDIA = ['IMG', 'VIDEO', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SVG'];
+  const textRects = (e) => [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim())
+    .flatMap(n => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()]; });
+  // a closed menu (max-height:0, a 0fr row, clip-path, inert) is laid out but shows nothing: the point must hit the element
+  // the point is the centre of what is on the screen and not cut off by a scroller; returns that part, or null
+  const live = (e, r) => {
+    if (e.closest('[inert]')) return null;
+    let left = Math.max(r.left, 0), right = Math.min(r.right, vw), top = Math.max(r.top, 0), bottom = Math.min(r.bottom, vh);
+    for (let a = e; a && a !== body && a !== root; a = getComputedStyle(a).position === 'fixed' ? null : a.parentElement) {
+      const s = getComputedStyle(a), b = a.getBoundingClientRect();                  // nothing above a fixed box clips it
+      if (s.overflowX !== 'visible') { left = Math.max(left, b.left); right = Math.min(right, b.right); }
+      if (s.overflowY !== 'visible') { top = Math.max(top, b.top); bottom = Math.min(bottom, b.bottom); } }
+    return right - left > 1 && bottom - top > 1 && document.elementsFromPoint((left + right) / 2, (top + bottom) / 2).includes(e)
+      ? {left, right, top, bottom, width: right - left, height: bottom - top} : null; };
+  const content = (bar) => [bar, ...bar.querySelectorAll('*')].filter(shown)
+    .flatMap(e => (MEDIA.includes(e.tagName.toUpperCase()) ? [e.getBoundingClientRect()] : textRects(e)).filter(r => r.width > 1 && r.height > 1).map(r => live(e, r)).filter(Boolean));
+  const free = document.createElement('style'); free.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
+  document.head.appendChild(free);                                     // every element answers elementsFromPoint
+  const bars = [...body.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e);
+    if ((s.position !== 'fixed' && s.position !== 'sticky') || !shown(e) || parseInt(s.zIndex) < 0 || e.closest('[aria-hidden="true"]')) return false;
+    const r = e.getBoundingClientRect(); return r.top <= 4 && r.top >= -4 && r.bottom > 20 && r.width >= vw * 0.6 && r.height <= vh * 0.35 && content(e).length > 0; });
+  if (!bars.length) { free.remove(); return []; }
+  const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  const paints = (e, x, y) => { if (!shown(e) || faint(e)) return false;
+    if (e.closest('svg') || MEDIA.includes(e.tagName.toUpperCase())) return true;
+    return painted(getComputedStyle(e)) || textRects(e).some(r => inside(r, x, y)); };
+  const up = (e, test) => { for (let a = e; a && a !== body && a !== root; a = a.parentElement) if (test(a)) return a; return null; };
+  const PAGE_HEAD = 'header:not(:is(section, article, aside, main) header)';    // a section's own <header> is not the bar
+  const HEAD = PAGE_HEAD + ', nav, [data-148-part="header"]';
+  const header = (e) => e.matches(HEAD) || !!e.querySelector(HEAD) || !!e.closest(PAGE_HEAD);
+  const found = [];
+  for (const bar of bars) {
+    const r = bar.getBoundingClientRect(), own = content(bar);
+    // the painted part of the bar: all of it when it or a wrapper has a background, else its painted boxes and its content
+    const boxes = [...own];
+    if (up(bar, backed)) boxes.push(r);
+    for (const e of bar.querySelectorAll('*')) if (shown(e) && backed(e)) { const b = live(e, e.getBoundingClientRect()); if (!b) continue;
+      const round = Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, b.height / 2);
+      boxes.push({left: b.left + round, right: b.right - round, top: b.top, bottom: b.bottom}); }
+    const points = [];
+    for (let i = 0; i < 16; i++) for (const q of [0.2, 0.5, 0.8]) points.push([r.left + r.width * (i + 0.5) / 16, r.top + r.height * q]);
+    for (const b of own.slice(0, 20)) for (const p of [0.25, 0.5, 0.75]) for (const q of [0.25, 0.5, 0.75])
+      points.push([b.left + (b.right - b.left) * p, b.top + (b.bottom - b.top) * q]);
+    for (const [x, y] of points) {
+      if (x < 0 || x >= vw || y < 0 || y >= vh || !boxes.some(b => inside(b, x, y))) continue;
+      const stack = document.elementsFromPoint(x, y);
+      const hit = stack.find(e => bar.contains(e) || e.contains(bar) || paints(e, x, y));
+      if (!hit || hit === root || hit === body || (hit !== bar && hit.contains(bar))) continue;
+      if (!bar.contains(hit)) {
+        if (up(hit, a => getComputedStyle(a).position === 'fixed') || bars.some(o => o !== bar && o.contains(hit))) continue;
+        const row = up(hit, a => getComputedStyle(a).position === 'sticky');
+        if (row && !header(row) && !header(bar)) continue;             // sticky sections that stack over one another
+        found.push({bar: label(bar), kind: 'over', who: label(hit)}); break;
+      }
+      const under = stack.find(e => !bar.contains(e) && !e.contains(bar) && !faint(e));
+      let solid = 0;
+      for (const e of stack) { if (e === under) break;              // what lies below the passing text backs nothing
+        if (!bar.contains(e) && !(e !== body && e !== root && e.contains(bar))) continue;
+        for (const s of [getComputedStyle(e), getComputedStyle(e, '::before'), getComputedStyle(e, '::after')]) {
+          if (s.backgroundImage !== 'none' || (s.backdropFilter && s.backdropFilter !== 'none')) solid = 1;
+          solid = Math.max(solid, alpha(s.backgroundColor) * parseFloat(getComputedStyle(e).opacity)); } }
+      if (solid < 0.6 && scrollY >= r.height && under && !up(under, a => getComputedStyle(a).position === 'fixed') && shown(under)
+          && textRects(under).some(t => inside(t, x, y))) {
+        found.push({bar: label(bar), kind: 'through', who: label(under)}); break; }
+    }
+  }
+  free.remove();
+  return found;
+}"""
+
+
+# position is a style, not a scroll state: a page with no such element, and no script that could make one, has no top bar
+HAS_BAR = r"""() => [...document.body.querySelectorAll('*')].some(e => ['fixed', 'sticky'].includes(getComputedStyle(e).position))"""
+
+
+def header_scan(page):
+    """The top bars of the open page at the start of the scroll and further down. A finding is read twice, the second time after
+    a moment: a bar that fades its background in is not judged mid-way."""
+    found = {}
+    top = page.evaluate("document.documentElement.scrollHeight - innerHeight")
+    high = page.evaluate("innerHeight")
+    def at(y, wait):
+        page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", y)
+        page.wait_for_timeout(wait)                   # 60 ms: a scroll handler runs in the next frame; a finding is read twice
+
+    places = sorted({min(v, max(top, 0)) for v in [8, 40, 100, 180, 280, 400, 550, 700] + [high * k // 2 for k in range(2, 13)]})
+    scripted = page.evaluate("!!document.querySelector('script, [onload], [onscroll]')")
+    barred = page.evaluate(HAS_BAR)
+    wait = 150 if scripted else 60                    # past a debounced scroll handler, also beside another fixed element
+    if not barred and scripted:                       # a script may pin the header only mid-way, or after a debounce
+        for y in places:
+            at(y, wait)
+            if page.evaluate(HAS_BAR):
+                barred = True
+                break
+    for y in places if barred else ():                             # the full walk costs seconds: only where there is a bar
+        at(y, wait)
+        if page.evaluate(HEADER_AUDIT):
+            page.wait_for_timeout(700)
+            for hit in page.evaluate(HEADER_AUDIT):
+                found.setdefault((hit["bar"], hit["kind"]), (hit["who"], y))
+    page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+    words = {"over": "%s is painted over this sticky/fixed top bar at scroll %dpx: give the bar a z-index above every layer of the page",
+             "through": "the text of %s is read through this see-through top bar at scroll %dpx: give the bar an opaque background"}
+    return [{"kind": "header_covered", "at": bar, "detail": words[kind] % (who, y)}
+            for (bar, kind), (who, y) in list(found.items())[:4]]
+
+
 LIM = @FLOAT_LIMITS@
 EXEMPT = @FLOAT_EXEMPT@
 import threading
@@ -466,6 +588,7 @@ with sync_playwright() as p:
         if len(shot) * 4 // 3 < 70000:
             out["screenshot"] = base64.b64encode(shot).decode()
             break
+    out["findings"].extend(header_scan(page))
     ctx.close()          # the audited page stops listening: what the scan's time lets it log is not this page's console
     out["float_scan"] = float_scan(b)
     out["findings"].extend(out["float_scan"].pop("findings"))

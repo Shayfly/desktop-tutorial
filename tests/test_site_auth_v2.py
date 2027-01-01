@@ -62,7 +62,9 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # deletes a record (web_saas_acceptance.acceptance_scope). Was cf746976.
 # 2026-12-27 (preview-looks-at-every-file-of-a-page, declared in docs/identity/allowed-identity-changes.json, prepared for the
 # owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was 95c2ba32.
-BASELINE_DIGEST = '96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07'
+# 2026-12-30 (header-covered-visual-qa, declared in docs/identity/allowed-identity-changes.json, prepared for the owner's
+# signature): the visual QA script also finds content painted over a sticky or fixed top bar. Was 96a7ba82.
+BASELINE_DIGEST = '904527e1fc1255893c21e4f404a998fa416fac81d6ea33778271370719949b4e'
 
 
 def _digest(flag: str) -> str:

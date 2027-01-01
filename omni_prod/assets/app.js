@@ -804,6 +804,8 @@ Object.assign(T.he, {
   pkPhotoLegend: 'בחרו תמונה', pkPhotoUse: 'בחרתי את התמונה', pkPhotoSkip: 'דלגו, תייצרו לי תמונה',
   pkPhotoChosen: 'נבחרה תמונה מ-Unsplash.', pkPhotoGenerate: 'התמונה תיווצר עבורכם.', pkPhotoChange: 'לבחור תמונה אחרת',
   pkLogoTitle: 'לוגו לאתר',
+  pkLogoNeedsName: 'כדי להציע לכם שלושה לוגואים צריך את שם העסק, בדיוק כמו שהוא. בלי לוגו, שם העסק יופיע באתר בכתב יפה.',
+  pkLogoNameLabel: 'שם העסק', pkLogoNameSend: 'שמרו את השם', pkLogoNameEmpty: 'כתבו את שם העסק.',
   pkLogoIntro: 'אפשר להכין לכם שלוש הצעות לוגו, זולות ומהירות. אחרי שתבחרו אחת, נסיים רק אותה, והצבעים של האתר ייקחו ממנה.',
   pkLogoOffer: 'הציעו לי 3 לוגואים', pkLogoDecline: 'לא צריך, שם העסק בכתב יפה מספיק',
   pkLogoMaking: 'מכינים שלוש הצעות לוגו. זה לוקח כמה שניות…', pkLogoMakingOne: 'מכינים הצעה אחת מחודשת…',
@@ -828,6 +830,8 @@ Object.assign(T.en, {
   pkPhotoLegend: 'Choose a photo', pkPhotoUse: 'Use this photo', pkPhotoSkip: 'Skip, create one for me',
   pkPhotoChosen: 'An Unsplash photo is chosen.', pkPhotoGenerate: 'The photo will be created for you.', pkPhotoChange: 'Choose another photo',
   pkLogoTitle: 'A logo for the site',
+  pkLogoNeedsName: 'To offer you three logos we need the business name, exactly as it is. Without a logo, the site shows the name in nice lettering.',
+  pkLogoNameLabel: 'Business name', pkLogoNameSend: 'Save the name', pkLogoNameEmpty: 'Write the business name.',
   pkLogoIntro: 'We can make three quick, low-cost logo options. Once you choose one, only that one is finished, and the site takes its colours from it.',
   pkLogoOffer: 'Show me 3 logos', pkLogoDecline: 'No need, the name in nice lettering is enough',
   pkLogoMaking: 'Making three logo options. This takes a few seconds…', pkLogoMakingOne: 'Making one new option…',
@@ -852,6 +856,8 @@ Object.assign(T.ar, {
   pkPhotoLegend: 'اختاروا صورة', pkPhotoUse: 'اخترتُ هذه الصورة', pkPhotoSkip: 'تخطّوا، أنشئوا لي صورة',
   pkPhotoChosen: 'تم اختيار صورة من Unsplash.', pkPhotoGenerate: 'ستُنشأ الصورة لكم.', pkPhotoChange: 'اختاروا صورة أخرى',
   pkLogoTitle: 'شعار للموقع',
+  pkLogoNeedsName: 'لنقترح عليكم ثلاثة شعارات نحتاج إلى اسم المصلحة كما هو. من دون شعار سيظهر الاسم في الموقع بخط جميل.',
+  pkLogoNameLabel: 'اسم المصلحة', pkLogoNameSend: 'احفظوا الاسم', pkLogoNameEmpty: 'اكتبوا اسم المصلحة.',
   pkLogoIntro: 'يمكننا تجهيز ثلاثة اقتراحات للشعار بسرعة وبتكلفة قليلة. بعد أن تختاروا واحدًا نُنهي هذا الاقتراح فقط، ويأخذ الموقع ألوانه منه.',
   pkLogoOffer: 'اعرضوا عليّ 3 شعارات', pkLogoDecline: 'لا حاجة، اسم النشاط بخط جميل يكفي',
   pkLogoMaking: 'نجهّز ثلاثة اقتراحات للشعار. يستغرق ذلك بضع ثوانٍ…', pkLogoMakingOne: 'نجهّز اقتراحًا واحدًا جديدًا…',
@@ -4459,8 +4465,9 @@ async function logoLoad() {
 function logoDirection(d) { return t(`pkDir_${d}`); }
 function logoCard() {
   const lg = S.disc && S.disc.logo;
-  if (!lg || !['available', 'offered', 'chosen', 'declined'].includes(lg.state)) return null;
+  if (!lg || !['needs_name', 'available', 'offered', 'chosen', 'declined'].includes(lg.state)) return null;
   if (lg.state === 'available' && !lg.configured) return null;        // not offered where it cannot be made: no empty promise
+  if (lg.state === 'needs_name' && !lg.configured) return null;
   const st = pickState('logo');
   const path = tail => `/api/v28/projects/${pid()}/logo/${tail}`;
   const kids = [h('span', { class: 'sr' }, `${t('assistant')}: `), h('h3', { id: 'logoCardTitle' }, t('pkLogoTitle'))];
@@ -4468,7 +4475,20 @@ function logoCard() {
     st.busy === 'offer' ? t('pkLogoMaking') : st.busy === 'revise' ? t('pkLogoMakingOne') : st.busy === 'choose' ? t('pkLogoFinishing') : st.msg);
   const decline = label => h('button', { type: 'button', class: 'ghost', 'data-fk': 'logo-decline', disabled: st.busy ? true : null,
     onclick: () => pickCall(st, path('choice'), { decline: true }, { busy: 'choose', then: out => { st.grid = null; st.svg = null; st.fk = 'logo-reopen'; adoptDiscovery(out.view); } }) }, label);
-  if (lg.state === 'available') {
+  if (lg.state === 'needs_name') {
+    // 2026-12-30: the card used to be hidden without a word when the request named no business, so the sketches were never
+    // offered. The name is sent as the customer's own message ("שם העסק: X"), which the brief keeps as his fact.
+    const send = () => { const name = st.draft.trim(); if (!name) { st.msg = t('pkLogoNameEmpty'); st.fk = 'logo-name'; renderChat(); return; }
+      // a name with punctuation is sent in quotes, so that it is read whole
+      const whole = !/[.,:–—]/.test(name) ? name : name.includes('"') ? `“${name}”` : `"${name}"`;
+      st.draft = ''; st.msg = ''; sendChat({ message: `${S.lang === 'en' ? 'business name' : 'שם העסק'}: ${whole}` }, name); };
+    kids.push(h('p', { class: 'hint' }, t('pkLogoNeedsName')),
+      h('div', { class: 'pickSearch' }, h('label', { for: 'logoNameText' }, h('span', {}, t('pkLogoNameLabel'))),
+        h('div', { class: 'row' },
+          h('input', { id: 'logoNameText', type: 'text', maxlength: 40, value: st.draft, dir: 'auto', 'data-fk': 'logo-name',
+            oninput: e => { st.draft = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); send(); } } }),
+          h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-name-send', onclick: send }, t('pkLogoNameSend')))), status);
+  } else if (lg.state === 'available') {
     kids.push(h('p', { class: 'hint' }, t('pkLogoIntro')),
       h('div', { class: 'row pickActions' },
         h('button', { type: 'button', 'data-fk': 'logo-offer', disabled: st.busy ? true : null,

@@ -182,9 +182,8 @@ def page_from(user: str) -> str:
     page = slots.sub(lambda m: f'<div class="{m.group(1)}">{img(named.get(m.group(2), m.group(2)))}</div>', page)
     more = ''.join(f'<li><div class="slot">{img(f"evening-{k}")}</div></li>' for k in range(4, 13))
     page = page.replace('  </ul>\n</section>\n</main>', f'  {more}</ul>\n</section>\n</main>')
-    page = page.replace('<a class="name" href="#top">', f'<a class="name" href="#top">{img("logo")}')
-    page = page.replace('<a class="mark" href="#top" data-148-asset="logo">לוגו<br>המסעדה</a>',
-                        f'<a class="mark" href="#top" aria-label="המזח של נוגה">{img("logo")}</a>')
+    assert 'logo' not in at, 'a generated emblem must not be offered to the page writer'          # 2026-12-30: the name alone
+    page = page.replace('<a class="mark" href="#top" data-148-asset="logo">לוגו<br>המסעדה</a>', '')
     page = page.replace('</style>', '.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}\n'
                         '.mark img{width:100%;height:auto}\n.name img{width:40px;height:40px;margin-inline-end:8px}\n</style>')
     page = page.replace('תמונת Google', 'תמונה')
@@ -327,7 +326,7 @@ class TheJoinedPath(unittest.TestCase):
         self.assertNotIn('148ai-asset://', page)
         record = json.loads(repo['.omni/project.json'])['site']
         self.assertEqual(record['pages'][0]['sections'], [i for i, _ in SECTIONS])
-        self.assertEqual(sorted(a['id'] for a in record['assets']), sorted(a['id'] for a in plan()))
+        self.assertEqual(sorted(a['id'] for a in record['assets']), sorted(a['id'] for a in plan() if a['id'] != 'logo'))
         for asset in record['assets']:
             self.assertIn(f'data-148-asset="{asset["id"]}"', page)
             self.assertIn(asset['file'], page)

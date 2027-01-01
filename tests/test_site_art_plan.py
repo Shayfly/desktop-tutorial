@@ -318,7 +318,9 @@ class TheBuild(unittest.TestCase):
         for body in world.transport.bodies:
             self.assertIn(look, text_of(body))                       # one art direction on every picture
         records = core_of(engine).site_assets
-        self.assertEqual({r['id'] for r in records if r['source'] == 'generated'}, {a['id'] for a in plan()})
+        # 2026-12-30: the generated symbol makes the favicons and the share picture only; it is never a picture of the page
+        self.assertEqual({r['id'] for r in records if r['source'] == 'generated'}, {a['id'] for a in plan()} - {'logo'})
+        self.assertFalse(core_of(engine).site_art['header_logo']['used'])
         hero = next(r for r in records if r['role'] == 'hero')
         self.assertEqual((hero['place'], hero['lazy']), ('home/hero', False))
         self.assertTrue(next(r for r in records if r['id'] == 'scene-9')['lazy'])
@@ -389,7 +391,7 @@ class TheBuild(unittest.TestCase):
         self.assertEqual(outcome, 'ready', h.final.get('error_text'))
         self.assertEqual(len(world.transport.bodies), paid)
         self.assertNotIn('director', world.log)
-        self.assertEqual({r['id'] for r in core_of(second).site_assets}, {a['id'] for a in plan()})
+        self.assertEqual({r['id'] for r in core_of(second).site_assets}, {a['id'] for a in plan()} - {'logo'})
         repo = core_of(second).repository_transform({'public/index.html': '<img src="148ai-asset://image/1">'})
         self.assertTrue(any(p.startswith('assets/148ai-image-') for p in repo), list(repo)[:8])
 

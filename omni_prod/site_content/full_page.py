@@ -51,7 +51,7 @@ MARKER_TEXT = json.dumps({'site_route': MANIFEST_ROUTE}) + '\n'
 REQUIREMENT = 'FULL-PAGE-RULES'
 GATE_ID = 'gate-FULL_PAGE'
 # blocking on this route whatever OMNI_VISUAL_QA_ENFORCE says (visual_qa.RULES); every other build is as it was
-VISUAL_ENFORCED = frozenset({'no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap',
+VISUAL_ENFORCED = frozenset({'no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap', 'header_covered',
                              'unlabelled_field', 'unnamed_control', 'rtl_mismatch'})
 MIN_HEBREW_LETTERS = 100
 GOOGLE_FONT_HOSTS = ('fonts.googleapis.com', 'fonts.gstatic.com')
@@ -1066,6 +1066,12 @@ def pin(core, spec) -> None:
         core.repository_transform = FullPageTransform(getattr(core, 'repository_transform', None), core)
 
 
+# the sticky bar's rule, told to the page writers; visual_qa 'header_covered' is what checks it
+HEADER_RULE = ('A sticky or fixed top bar stays above everything that scrolls under it: give it an opaque (or blurred and nearly '
+               'opaque) background and a z-index higher than every other layer of the page (hero headline, buttons, pictures, '
+               'animated elements). Only an open menu or dialog may cover it.')
+
+
 # ---- the agents ------------------------------------------------------------------------------------------------------
 def rules_text(state: State, brief=None, assets=()) -> str:
     """What the developer is told (the spec's FULL-PAGE-RULES requirement): the director's intent, then the few things
@@ -1088,6 +1094,9 @@ def rules_text(state: State, brief=None, assets=()) -> str:
         'External resources: Google Fonts only. No iframe, fetch, XHR, sendBeacon, WebSocket, eval or javascript: URL.',
         'No picture drawn by code: no SVG file, no <img src="data:...">, and no inline <svg> or <canvas> shown larger than '
         'an icon (64px). The pictures of the site are the only pictures.',
+        'The brand is the business name set in type. Draw no emblem, monogram or mark beside it, of any size: no <svg>, <canvas>, '
+        'emoji, CSS shape or pseudo-element. Only a logo file listed among the pictures is shown as a mark.',
+        HEADER_RULE,
         'Motion has a purpose (it leads the eye, shows where something came from, ties a picture to what is read). Animate '
         'transform and opacity. Honour prefers-reduced-motion. Content is visible without script: hide nothing in CSS that '
         'only a script reveals (add the class that hides from the script itself).',
@@ -1182,6 +1191,14 @@ class FullPageGenerator:
         return getattr(self._inner, item)
 
 
+def record_emblems(record: dict, marks: list) -> None:
+    """What the browser saw drawn beside the name: kept in the evidence and the log. It never rejects a page (the owner,
+    2027-01-01): which text is the brand is a guess."""
+    record['emblem_warnings'] = marks[:MAX_FINDINGS]
+    if marks:
+        _LOG.warning('SITE_FULL_PAGE_EMBLEM_RECORDED count=%s first=%s', len(marks), marks[0][:200])
+
+
 class FullPageGate:
     """Around the whole chain: the page's own rules, every round, whatever the chain said (they read the repository only).
     `frozen` is {path: texts it may hold} for the platform's files of a change."""
@@ -1257,10 +1274,12 @@ class FullPageGate:
             from . import free_pages
             return free_pages.tried(self, repository, report, run)
         from ..verification_verdict import reraise_control
-        findings, why, weak = [], '', []
+        findings, why, weak, marks = [], '', [], []
         for viewport in PROBE_VIEWPORTS:
             try:
                 staged, argv = staged_script(repository, 'full_page_probe', PROBE_SCRIPT, viewport)
+                # the declared name, as a file: the sandbox takes no free text as an argument
+                staged[DECLARED_NAME] = _sheet(self.canon.get('prompt') or '', ())[0].name or ''
                 result = run(staged, argv, f'full-page-{viewport}', profile=BROWSER_PROFILE)
                 line = next(x for x in reversed(str(result.get('stdout', '')).splitlines()) if x.startswith(PROBE_MARK))
                 answer = json.loads(line[len(PROBE_MARK):])
@@ -1268,11 +1287,13 @@ class FullPageGate:
                 weak += [w for w in answer.get('advice') or () if w not in weak]
                 width = PROBE_VIEWPORTS[viewport][0]
                 findings += [f'at {width}px: {text}' for text in got]
+                marks += [f'at {width}px: {text}' for text in answer.get('recorded') or ()]
             except Exception as exc:      # the sandbox or the script, not the page
                 reraise_control(exc)      # a cancel, a deadline or a budget stop ends the build
                 why = f'{type(exc).__name__}: {str(exc)[:160]}'
                 _LOG.warning('SITE_FULL_PAGE_PROBE_NOT_RUN %s %s', viewport, why)
         self.weak = weak
+        record_emblems(self.record, marks)
         self.record['controls'] = {'status': 'NOT_RUN', 'reason': why} if why else {'status': 'RUN', 'findings': len(findings)}
         if why and report.passed:
             findings.append(f'the controls of the page could not be tried in a browser ({why})')
@@ -1711,6 +1732,73 @@ NAME_JS = r"""() => { const head = document.querySelector('[data-148-part="heade
   const was = el.style.whiteSpace; el.style.whiteSpace = 'nowrap';
   const wide = el.scrollWidth; el.style.whiteSpace = was;
   return wide <= head.clientWidth * 0.7 ? el.textContent.trim().slice(0, 40) : null; }"""
+# a mark drawn by code beside the business name in the header (2026-12-30: "no code-drawn pictures"): an svg or canvas of any
+# size, a CSS shape, an emoji. The lockup is the name, its link or wrapper, and what stands right beside it; buttons, menus and
+# links of their own are not part of it. An <img> (the customer's logo file) is not judged here.
+EMBLEM_JS = r"""(name) => { const head = document.querySelector('[data-148-part="header"]') || document.querySelector('header'); if (!head) return null;
+  const seen = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+  const OTHER = 'a, button, nav, input, label, summary, [role="button"], [role="dialog"], [data-148-panel]';
+  const PICTOGRAPH = /\p{Extended_Pictographic}|[\u25A0-\u27BF]/u;
+  const typed = new Set([...'\u00A9\u00AE\u2122\uFE0F\u200D', ...(name || '')]);
+  // a strip before the name (a phone, a rating) is not the name; a node holding only words of the declared name is a part of it
+  const words = (t) => [...t].filter(c => typed.has(c) || !PICTOGRAPH.test(c)).join('').replace(/\s+/g, ' ').trim();
+  const full = (' ' + (name || '') + ' ').toLowerCase();                          // NOGA is Noga
+  const part = (t) => { const w = words(t).toLowerCase(); return !!name && /\p{L}/u.test(w) && full.includes(' ' + w + ' '); };
+  const whole = (t) => !!name && (' ' + words(t) + ' ').toLowerCase().includes(full);
+  const reading = (t) => /\d[\d\s().+-]{5,}\d|\d[.,]\d|\d\s*\/\s*5|[\u2605\u2B50]{3}/u.test(t) || (/[\u2605\u2606\u2B50]/u.test(t) && /\d/.test(t));  // a phone, a rating
+  const aside = 'button, nav, label, summary, [role="dialog"], [data-148-panel], svg';
+  let el = head.querySelector('[data-148-brand]');
+  if (!el) { const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT), texts = [];
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const at = node.parentElement;
+      if (node.textContent.trim().length > 1 && seen(at) && !at.closest(aside)) texts.push(node); }
+    const logos = [...head.querySelectorAll('img[alt]')].filter(i => i.alt.trim() && seen(i) && !i.closest(aside));
+    // the brand: a text that reads as the declared name, else a logo file, else the first text that is words and no phone or rating
+    const named = texts.find(n => part(n.textContent)) || texts.find(n => whole(n.textContent));
+    const logo = !named && (logos.find(i => part(i.alt) || whole(i.alt)) || logos.find(i => i.parentElement === head || !reading(i.parentElement.textContent)));
+    const first = named || (!logo && texts.find(n => /\p{L}/u.test(n.textContent) && !reading(n.textContent)));
+    el = logo || (first ? first.parentElement : null); }
+  if (!el) return null;
+  const inner = el.closest('a') || el;
+  let box = inner;
+  const up = box.parentElement;
+  if (up && up !== head && head.contains(up) && ![...up.querySelectorAll(OTHER)].some(x => x !== box && !box.contains(x))) box = up;
+  // a strip with words of its own (a phone, a status) keeps its icon: it is not part of the lockup
+  const said = (s) => { const walk = document.createTreeWalker(s, NodeFilter.SHOW_TEXT); let out = '';
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (!n.parentElement.closest('svg')) out += ' ' + n.textContent;
+    return out.replace(/\s+/g, ' ').trim(); };
+  const strip = (s) => !s.contains(el) && !el.contains(s) && (/[\p{L}\p{N}]{2}/u.test(said(s)) || reading(said(s))) && !part(said(s)) && !whole(said(s));
+  const beside = [box.previousElementSibling, box.nextElementSibling, ...(box === inner ? [] : box.children)].filter(s => s && strip(s));
+  const near = [box, ...box.querySelectorAll('*')];
+  for (const side of [box.previousElementSibling, box.nextElementSibling])
+    if (side && !side.matches(OTHER) && !side.querySelector(OTHER)) near.push(side, ...side.querySelectorAll('*'));
+  const painted = (s) => s.backgroundImage !== 'none' || !/^(transparent|rgba\(.*, 0\))$/.test(s.backgroundColor)
+    || (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none' && parseFloat(s.borderLeftWidth) > 0);
+  // beside the name a text is a mark only when it is symbols alone; the name's own text holds none at all. The legal signs
+  // and the characters of the declared name are type
+  const letters = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let named = null;
+  for (let n = letters.nextNode(); n && !named; n = letters.nextNode()) if (/\p{L}/u.test(n.textContent)) named = n;
+  // a header that writes the name differently from the declared one still has its own text judged as the name
+  const own = (n) => part(n.textContent) || ((!name || el.textContent.includes(name) || !head.textContent.includes(name)) && (n === named || n.parentElement === el));
+  const drawn = (t) => [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));
+  const symbol = (t) => !/[\p{L}\p{N}]/u.test(t) && drawn(t);
+  for (const e of near) {
+    if (beside.some(s => s.contains(e))) continue;
+    if (!seen(e) || e.closest('img') || (e.parentElement && e.parentElement.closest('svg'))) continue;
+    const tag = e.tagName.toLowerCase(), r = e.getBoundingClientRect(), big = r.width >= 6 && r.height >= 6;
+    if ((tag === 'svg' || tag === 'canvas') && big) return 'a <' + tag + '>';
+    if (!['img', 'br', 'picture'].includes(tag) && big && !e.textContent.trim() && !e.querySelector('img, svg, canvas') && painted(getComputedStyle(e)))
+      return 'a shape drawn by CSS';
+    for (const node of e.childNodes) if (node.nodeType === 3 && (own(node) ? drawn : symbol)(node.textContent)) return 'an emoji or symbol character';
+    for (const pseudo of ['::before', '::after']) {
+      const s = getComputedStyle(e, pseudo);
+      if (s.content === 'none' || s.content === 'normal' || s.display === 'none') continue;
+      const words = s.content.replace(/^["']|["']$/g, '');
+      if (symbol(words) || words.startsWith('url(') || (parseFloat(s.width) >= 6 && parseFloat(s.height) >= 6 && painted(s)))
+        return 'a CSS ' + pseudo + ' mark';
+    }
+  }
+  return null; }"""
 OVER_JS = r"""() => { const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const pictured = (e) => e.tagName === 'IMG' || e.tagName === 'VIDEO' || getComputedStyle(e).backgroundImage.includes('url(');
   const done = new Set(); let k = 0;
@@ -1739,9 +1827,11 @@ PIXELS_JS = r"""async ([png, color]) => { const img = new Image(); img.src = 'da
     all.push((Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05)); }
   all.sort((a, b) => a - b);
   return all[Math.floor(all.length / 10)]; }"""
+DECLARED_NAME = '.omni/_sandbox/declared_name.txt'
 PROBE_SCRIPT = r'''
 import base64, json, os, re, subprocess, sys, time, urllib.request
 VIEW = %(views)r[sys.argv[1]]
+DECLARED = open(%(declared)r, encoding="utf-8").read() if os.path.exists(%(declared)r) else ""
 MARK = %(mark)r
 MIN_LETTERS = %(letters)d
 NARROW = 360
@@ -1754,9 +1844,11 @@ STATIC_TEXT = %(static_text)r
 SEEN = %(seen)r
 PHONES = %(phones)r
 NAME = %(name)r
+EMBLEM = %(emblem)r
 OVER = %(over)r
 PIXELS = %(pixels)r
 WEAK = []
+RECORDED = []          # warnings for the evidence and the log only: they never reject a page and are not told to the writer
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
@@ -1851,6 +1943,10 @@ with sync_playwright() as p:
                 "in the fallback font too)" %% (width, text, over))
         for number in page.evaluate(PHONES):
             add("on a %%dpx screen the phone number %%r breaks over two lines (white-space:nowrap on the number)" %% (width, number))
+        mark = page.evaluate(EMBLEM, DECLARED)
+        if mark:      # record only (the owner, 2027-01-01): the brand is guessed, a strip or a menu text can be taken for it
+            RECORDED.append("on a %%dpx screen the header seems to draw %%s beside the business name (a guess at which text is the "
+                            "brand; recorded only)" %% (width, mark))
         name = page.evaluate(NAME)
         if name:
             add("on a %%dpx screen the header breaks the business name %%r over two lines although it fits on one" %% (width, name))
@@ -1902,7 +1998,7 @@ with sync_playwright() as p:
     if any("on its own" in f for f in FOUND):     # a click leaves this page: the presses below would find no buttons and crash
         browser.close()
         srv.terminate()
-        print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
+        print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4], "recorded": RECORDED[:4]}, ensure_ascii=False), flush=True)
         sys.exit(0)
 
     ctx = context()
@@ -2022,10 +2118,11 @@ with sync_playwright() as p:
             add("%%s does nothing when pressed (a dead button)" %% what)
     browser.close()
 srv.terminate()
-print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
+print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4], "recorded": RECORDED[:4]}, ensure_ascii=False), flush=True)
 ''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS,
        'watch': WATCH_JS, 'addresses': ADDRESSES_JS, 'forms': FORMS_JS, 'static_text': STATIC_TEXT_JS, 'seen': SEEN_JS, 'phones': PHONES_JS,
-       'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS}
+       'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS, 'emblem': EMBLEM_JS,
+       'declared': DECLARED_NAME}
 
 
 # ---- money -----------------------------------------------------------------------------------------------------------

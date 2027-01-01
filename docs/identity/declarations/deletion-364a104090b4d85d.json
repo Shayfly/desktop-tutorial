@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "9495290400db3ab1b87776bb22506712184c7a2f84e7cdd7a0c09f52e73a736b",
+ "reason": "review of #1062: the recorded hash of visual_qa.py follows its change after merging main; the probe was run again (exit 0, the same output)",
+ "pr": "1062",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2027-01-01",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2027-01-01 in chat: asked to sign the six records of PR #1062 and to merge and deploy it once CI is green, he answered yes"
+}

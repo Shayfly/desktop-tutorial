@@ -35,7 +35,8 @@ _HOURS = re.compile(r"(?:(?<![א-ת])[א-ת]['\u05F3]?\s*(?:[-–]\s*[א-ת]['\u
 # read and the agent asked for it twice. The labels are a closed list: an unknown word before a colon never cuts a name.
 _NEXT_LABEL = (r'בהנהלת|בניהול|בעלים|הבעלים|איש קשר|נייד|וואטסאפ|ווטסאפ|מייל|אימייל|דוא["״]?ל|אזור(?:י)?\s+(?:שירות|פעילות)|'
                r'אזור|שעות(?:\s+(?:פעילות|פתיחה))?|מה זה|תחום|תיאור|מבצע|המבצע|owner|phone|mobile|e-?mail|address|hours|area')
-_NAME = re.compile(r"(?:^|\n|\s)(?:שם העסק|שם המקום|business name)\s*:\s*([^\n,.–—:]{2,40}?)"
+# 2026-12-30: a name written in double quotes is read whole, its . , - : included ("א.ב. שיווק" was read as "א").
+_NAME = re.compile(r"(?:^|\n|\s)(?:שם העסק|שם המקום|business name)\s*:\s*(\"[^\"\n]{2,40}\"|“[^”\n]{2,40}”|[^\n,.–—:]{2,40}?)"
                    r"(?=\s*(?:[–—,.\n]|כתובת|טלפון|$)|\s+(?:" + _NEXT_LABEL + r")\s*:)", re.I)
 
 

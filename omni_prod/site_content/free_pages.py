@@ -576,7 +576,7 @@ def tried(gate, repository: dict, report, run) -> list[str]:
     from ..verification_verdict import reraise_control
     canon = gate.canon
     files = files_of(canon['pages'])
-    findings, why, weak, followed = [], '', [], []
+    findings, why, weak, followed, marks = [], '', [], [], []
     present = [f for f in files if isinstance(repository.get('public/' + f), str)]
     jobs = [(f, viewport) for f in present for viewport in FP.PROBE_VIEWPORTS] + [(None, 'menu')]
     for f, viewport in jobs:
@@ -594,11 +594,13 @@ def tried(gate, repository: dict, report, run) -> list[str]:
             followed += answer.get('followed') or []
             where = f'{f}: at {FP.PROBE_VIEWPORTS[viewport][0]}px: ' if f else ''
             findings += [where + text for text in answer['findings']]
+            marks += [where + text for text in answer.get('recorded') or ()]
         except Exception as exc:      # the sandbox or the script, not the page
             reraise_control(exc)      # a cancel, a deadline or a budget stop ends the build
             why = f'{type(exc).__name__}: {str(exc)[:160]}'
             _LOG.warning('SITE_FREE_PAGES_PROBE_NOT_RUN %s %s %s', f, viewport, why)
     gate.weak = weak
+    FP.record_emblems(gate.record, marks)
     gate.record['controls'] = {'status': 'NOT_RUN', 'reason': why} if why else \
         {'status': 'RUN', 'findings': len(findings), 'pages': present, 'menu_followed': len(followed)}
     if why and report.passed:

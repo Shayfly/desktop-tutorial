@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/visual_qa.py",
+ "deleted_sha256": "f9b14d02798187766d4a3b3388bdf444080a07b132747151d24f47d4de2ddc2a",
+ "reason": "logo and top bar task 2026-12-30: changed lines replaced",
+ "pr": "claude/site-logo-and-header",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the logo card is no longer hidden, no code-drawn emblem beside the name, and a new check keeps content off the top bar (owner task 2026-12-30)."
+}

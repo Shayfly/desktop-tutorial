@@ -1,0 +1,9 @@
+{
+ "_": "Seconds of the logo and top bar browser controls, read through NC_COSTS by the job logo-top-bar-controls of browser-python.yml so that NC_SHARD can share them. 31 controls at about 112 s each: two at once, each running the whole test file, took 225 s each on 2 CPUs (2027-01-01, local; CI ran the file once in 201 s on 2 vCPU, run 53095097878). tests/test_ci_logo_controls.py fails when the spec's browser controls no longer number 'controls'.",
+ "costs": {
+  "site_logo_and_header.json": 3480
+ },
+ "controls": {
+  "site_logo_and_header.json": 31
+ }
+}

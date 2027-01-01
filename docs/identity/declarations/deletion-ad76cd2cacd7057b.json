@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "7ce4d89ecc093a7b5b3ec74af4d4f7816fdd0c8753625cccb8b20c49c2b1f5c7",
+ "reason": "review of #1062: name read whole, identity baseline and T4 evidence follow visual_qa.py",
+ "pr": "1062",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the owner asked to fix the logo offer and the header overlap; a new page check blocks content painted over the top bar and the business name is read whole."
+}

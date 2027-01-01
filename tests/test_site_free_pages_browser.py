@@ -119,7 +119,7 @@ def pages_from(user: str) -> dict:
     primary = set(re.findall(r'--color-primary[\\]?"?\s*:\s*[\\]?"?(#[0-9a-fA-F]{6})', user))
     assert len(primary) == 1, primary
     style = STYLE.replace('PRIMARY', primary.pop())
-    header = ('<header data-148-part="header"><a href="index.html">' + img('logo') + 'המזח של נוגה</a>'
+    header = ('<header data-148-part="header"><a href="index.html">' + (img('logo') if 'logo' in at else '') + 'המזח של נוגה</a>'
               '<button class="menu-open" type="button" aria-controls="menu" aria-expanded="false">תפריט</button>'
               '<nav id="menu" data-148-part="nav" data-148-panel aria-label="עמודי האתר">'
               '<button class="menu-shut" type="button" data-148-close>סגירה</button>'
@@ -245,7 +245,9 @@ class ThreePagesOnTheRealPath(unittest.TestCase):
             self.assertIn(shared['style'], page, f)
             self.assertIn(shared['footer'].replace(' aria-current="page"', ''), page.replace(' aria-current="page"', ''), f)
             self.assertIn(f'<a href="{f}" aria-current="page">', page, f)
-            self.assertIn('data-148-asset="logo"', page, f)
+            # 2026-12-30, the owner: no logo was chosen or uploaded, so every header shows the business name alone
+            self.assertIn('<a href="index.html">המזח של נוגה</a>', page.replace(' aria-current="page"', ''), f)
+            self.assertNotIn('data-148-asset="logo"', page, f)
             self.assertIn('Content-Security-Policy', page, f)
         self.assertIn(FP.form_code('https://wa.me/972501234567'), pages['contact.html'])
         record = json.loads(repo['.omni/project.json'])['site']

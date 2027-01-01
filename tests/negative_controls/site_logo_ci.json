@@ -1,0 +1,56 @@
+{
+ "pr": "site-logo-ci",
+ "controls": [
+  {
+   "id": "LC1",
+   "what": "a shard of the logo controls is left out",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SHARD: ${{ matrix.shard }}/4\n",
+     "new": "          NC_SHARD: ${{ matrix.shard }}/5\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_logo_controls.py"
+   ],
+   "expect_failed": [
+    "test_every_browser_control_runs_once_and_each_shard_fits_half_its_step"
+   ]
+  },
+  {
+   "id": "LC2",
+   "what": "the controls are not shared by measured seconds, so one shard gets them all",
+   "mutations": [
+    {
+     "file": "scripts/nc_browser_costs_logo.json",
+     "old": "\"site_logo_and_header.json\": 3480",
+     "new": "\"other.json\": 3480"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_logo_controls.py"
+   ],
+   "expect_failed": [
+    "test_every_browser_control_runs_once_and_each_shard_fits_half_its_step"
+   ]
+  },
+  {
+   "id": "LC3",
+   "what": "the shard's controls no longer fit half of its step",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "      - name: Negative controls (logo and top bar, browser)\n        timeout-minutes: 30\n",
+     "new": "      - name: Negative controls (logo and top bar, browser)\n        timeout-minutes: 20\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_logo_controls.py"
+   ],
+   "expect_failed": [
+    "test_every_browser_control_runs_once_and_each_shard_fits_half_its_step"
+   ]
+  }
+ ]
+}
