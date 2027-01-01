@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_review.py",
+ "deleted_sha256": "1652c36c7986b7405bdd78190ad80012a2d0ab615b4ab0345232de07b2fad22b",
+ "reason": "Free page design-safe repair: the lines are replaced, not removed: repair() and _read gain the free-page behaviour, the run loop's returns share one result builder, and _return takes an acceptance check. No check is loosened.",
+ "pr": "claude/free-page-design-safe-repair",
+ "author": "claude",
+ "reviewer": "",
+ "reviewed_at": "2027-01-01",
+ "signature_note": ""
+}

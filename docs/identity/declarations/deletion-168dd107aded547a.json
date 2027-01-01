@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agentic_repair.py",
+ "deleted_sha256": "39c643423259fa8fdc5b3e3c9a6c80452dfcb5922d6f6fb31c0e41027231d2fe",
+ "reason": "Free page design-safe repair: the lines are replaced, not removed: repair() and _read gain the free-page behaviour, the run loop's returns share one result builder, and _return takes an acceptance check. No check is loosened.",
+ "pr": "claude/free-page-design-safe-repair",
+ "author": "claude",
+ "reviewer": "",
+ "reviewed_at": "2027-01-01",
+ "signature_note": ""
+}
