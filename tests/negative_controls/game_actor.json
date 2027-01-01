@@ -6,7 +6,7 @@
  "controls": [
   {
    "id": "GA-T4",
-   "what": "the plan's 5\u05d1, owner's review of #1067: the wall loop leaves only its inner loop and throws a tall body to x -40000",
+   "what": "the plan's 5\u05d1, the first Claude Code's review of #1067: the wall loop leaves only its inner loop and throws a tall body to x -40000",
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
@@ -19,7 +19,7 @@
   },
   {
    "id": "GA-T5",
-   "what": "the plan's 5\u05d1, owner's review of #1067: a map without w and h freezes every body in silence",
+   "what": "the plan's 5\u05d1, the first Claude Code's review of #1067: a map without w and h freezes every body in silence",
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",

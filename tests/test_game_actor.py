@@ -407,7 +407,7 @@ class NothingPassesThroughAWall(unittest.TestCase):
         self.assertEqual((r['bad'], r['noSize'], r['far']), ([True, True], True, True))          # a move that is not a number, or a body with no size, is an error; a huge one ends at once
 
     def test_a_body_two_or_three_tiles_tall_stops_at_a_wall_both_ways_and_a_map_without_size_is_an_error(self):
-        """Review of #1067 by the owner: the wall loop left only its inner loop, so a body taller than a tile touching a wall was thrown to x -40000 (an old bug of main); a map without w and h froze every body in silence."""
+        """The first Claude Code's review of #1067: the wall loop left only its inner loop, so a body taller than a tile touching a wall was thrown to x -40000 (an old bug of main); a map without w and h froze every body in silence."""
         r = node("""const P = window.StudioPhysics, m = P.tiles(['.........', '#.......#', '#.......#', '#.......#', '#########'], 32); out.r = {};
           for (const h of [64, 90]) for (const dir of [-1, 1]) { const b = { x: dir < 0 ? 40 : 200, y: 128 - h, w: 20, h, vx: 0, vy: 0 }; for (let i = 0; i < 60; i++) P.moveBody(b, dir * 5, 0, m); out.r[h + '/' + dir] = [Math.round(b.x), b.hitWall]; }
           out.noMap = [{ size: 32, solid: () => false }, { w: 4, h: 4, solid: () => false }].map(q => { try { P.moveBody({ x: 0, y: 0, w: 4, h: 4 }, 3, 0, q); return false; } catch (e) { return /w, h and size/.test(e.message); } });""")
