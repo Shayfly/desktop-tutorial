@@ -186,6 +186,9 @@ class ReserveTakesTheCycleFromTheDatabase(unittest.TestCase):
     def test_the_reservation_is_stamped_with_the_cycle_it_was_charged_to(self):
         svc = PostgresSubscriptionService(pool=None)
         cur = _ReserveCur(('pro', '2026-12', 7, Decimal('2.5'), '2026-12'))
+        # a fixed host clock: with today's, the NC8 mutation failed this test too from 2027-01-01 (an unexpected failure)
+        host = mock.patch.object(PostgresSubscriptionService, '_cycle_now', staticmethod(lambda: '2026-12'))
+        host.start(); self.addCleanup(host.stop)
         svc.reserve(cur, build_id='b', user_id='usr_a', project_id='p', cost_class='light', credits=1,
                     estimated_provider_cost_usd=Decimal('0.1'))
         (sql, params), = [(s_, p) for s_, p in cur.sql if 'INSERT INTO credit_reservations' in s_]
