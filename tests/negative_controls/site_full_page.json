@@ -1538,6 +1538,40 @@
    "expect_failed": ["test_the_phone_number_fits_every_width_in_a_wider_fallback_font"]
   },
   {
+   "id": "FB10",
+   "what": "Hebrew figures of speech are refused as facts",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "plain = _IDIOMS.sub(' ', ' '.join(_masked(text, canon).split()))",
+     "new": "plain = ' '.join(_masked(text, canon).split())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFiguresOfSpeech::test_the_idioms_are_not_facts"
+   ],
+   "expect_failed": [
+    "test_the_idioms_are_not_facts"
+   ]
+  },
+  {
+   "id": "FB11",
+   "what": "an idiom is cleared in the middle of a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "_OPENS = r'(?:^|(?<=[.!?,;:–—]))\\s*'",
+     "new": "_OPENS = r'\\s*'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFiguresOfSpeech::test_their_factual_twins_stay_refused"
+   ],
+   "expect_failed": [
+    "test_their_factual_twins_stay_refused"
+   ]
+  },
+  {
    "id": "FB12",
    "what": "an unusable reading is not asked for again",
    "mutations": [

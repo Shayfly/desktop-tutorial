@@ -1106,6 +1106,31 @@ class TheEnginesGate(unittest.TestCase):
             self.assertTrue(any(words in f for f in self.found(add(markup))), (markup, self.found(add(markup))))
 
 
+class TheFiguresOfSpeech(unittest.TestCase):
+    """2027-01-01: Hebrew idioms the copy patterns read as facts. Each passes on this route; its factual twin does not."""
+
+    def found(self, text):
+        return FP._claims([text], canon())
+
+    def test_the_idioms_are_not_facts(self):
+        for text in ('הכי טוב לבוא רעבים', 'הכי טוב להזמין מראש.', 'שני טעמים, סיפור אחד', 'מתנה לחיך', 'זו מתנה לחושים',
+                     'בוגר טעם', 'טעם בוגר ומורכב'):
+            self.assertEqual(self.found(text), [], text)
+
+    def test_their_factual_twins_stay_refused(self):
+        for text in ('הכי טוב ביפו', 'אנחנו הכי טוב להזמין מראש', 'הכי טוב להזמין מאיתנו', 'הכי טוב לבוא רעבים אלינו',
+                     'הכי טוב לאכול בשר', 'שני סניפים, סיפור אחד', 'שני טעמים בתפריט', 'שלושה טעמים, סיפור אחד',
+                     'קינוח מתנה', 'מתנה לכל לקוח', 'בוגר המכון לקולינריה', 'טעם בוגר לה קורדון בלו',
+                     'שני טעמים, סיפור אחד ו-20 שנות ניסיון', 'הכי טוב לבוא רעבים, מאז 1999'):
+            self.assertTrue(self.found(text), text)
+
+    def test_the_library_routes_validator_is_as_it_was(self):
+        from omni_prod.site_content import validate as V
+        sheet, _ = FP.sheet_of(canon())
+        for text in ('הכי טוב לבוא רעבים', 'שני טעמים, סיפור אחד', 'בוגר טעם'):
+            self.assertTrue(V._text_problems('page', text, sheet, 'block'), text)
+
+
 class TheRecordAndTheBrief(unittest.TestCase):
     PICTURE = {'id': 'hero', 'role': 'hero', 'file': 'assets/148ai-image-1.png', 'subject': 'שולחן', 'source': 'generated',
                'width': 1376, 'height': 768}

@@ -408,6 +408,18 @@ def _masked(text: str, canon: dict) -> str:
     return re.sub(rf'©\s*{year}|{year}\s*©', ' ', out)
 
 
+# Figures of speech the copy patterns read as facts (the owner, 2027-01-01). Closed on purpose, each only as its own clause:
+# advice to the visitor with a fixed ending ("הכי טוב לבוא רעבים"), a "two X, one Y" of things that are not countable facts,
+# a gift to the senses, a mature taste. Any other wording, a count of branches, dishes or years, and a free dish stay judged.
+_OPENS = r'(?:^|(?<=[.!?,;:–—]))\s*'
+_ENDS = r'(?=\s*(?:[.!?,;:–—]|$))'
+_IDIOMS = re.compile('|'.join((
+    _OPENS + r'ו?הכי טוב (?:לבוא|להגיע|להזמין|לאכול|לטעום) (?:רעבים|מראש|חם|לאט|ביחד|יחד|בידיים)' + _ENDS,
+    _OPENS + r'(?:שני|שתי) (?:טעמים|עולמות|לבבות), (?:סיפור|שולחן|לב|ביס) אחד' + _ENDS,
+    r'(?:' + _OPENS + r'|(?<![א-ת])(?:זו|זאת|זה|היא) )מתנה (?:לחיך|לחושים|ללב|לנשמה|לעיניים)' + _ENDS,
+    r'(?<![א-ת])(?:בוגר טעם|טעם בוגר)(?=\s*(?:[.!?,;:–—]|$)|\s+ו[א-ת])')))
+
+
 def _claims(texts, canon: dict, implied: frozenset = frozenset()) -> list[str]:
     """Each text against the library's own copy validator (validate._text_problems), claims blocking."""
     from . import validate as V
@@ -416,7 +428,8 @@ def _claims(texts, canon: dict, implied: frozenset = frozenset()) -> list[str]:
     for text in texts:
         if _ENUMERATOR.match(text):
             continue
-        for problem in V._text_problems('page', _masked(text, canon), sheet, 'block', implied=implied):
+        plain = _IDIOMS.sub(' ', ' '.join(_masked(text, canon).split()))
+        for problem in V._text_problems('page', plain, sheet, 'block', implied=implied):
             if problem.code != 'NOT_HEBREW':
                 out.append(f'the page says {" ".join(text.split())[:80]!r}: {problem.why} ({problem.code})')
     return out
