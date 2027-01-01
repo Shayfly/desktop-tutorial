@@ -872,7 +872,36 @@ def _install_agentic_repair(engine, request) -> bool:
         return False
     from .agentic_repair import AgenticRepairAgent
     engine.repairer = AgenticRepairAgent(gateway, fallback=repairer)
+    _keep_design(engine, engine.repairer, gateway)
     return True
+
+
+def _keep_design(engine, agent, gateway) -> None:
+    """A free design page (site_content/full_page.py): the repairer is told to keep the design. With
+    OMNI_SITE_DESIGN_SAFE_REPAIR=owner (core.design_safe_repair) the first repair round is also the stronger model and
+    the repairer's model is shown the screenshots of the version it repairs. Every other build is untouched."""
+    core = getattr(engine, 'core', engine)
+    if 'full_page' not in vars(core):
+        return
+    agent.preserve_design = True
+    if not vars(core).get('design_safe_repair'):
+        return
+    from .behavior_acceptance import find_in_chain
+    from .brief_judge import web_files
+    from .stage_routing import boost_first_repair
+    from .visual_qa import VisualQAExecutor
+    boosted = boost_first_repair(getattr(gateway, '_inner', gateway))
+    core.full_page.record['design_safe_repair'] = {'flag': 'owner', 'first_repair_boosted': boosted}
+    visual = find_in_chain(getattr(core, 'executor', None), VisualQAExecutor)
+    if visual is None:
+        return
+
+    def screenshots(repository):
+        shots = visual.last_shots or {}
+        if visual.last_shots_repository != web_files(repository):
+            return ()
+        return tuple(shots[v] for v in ('desktop', 'mobile') if shots.get(v))
+    agent.screenshots = screenshots
 
 
 def _bind_founder_calls(gateway) -> dict:

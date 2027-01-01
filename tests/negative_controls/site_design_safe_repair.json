@@ -1,0 +1,263 @@
+{
+ "pr": "free-page-design-safe-repair",
+ "sha256": [
+  "tests/test_site_design_safe_repair.py"
+ ],
+ "controls": [
+  {
+   "id": "DS1",
+   "what": "the repairer is not told to keep the design",
+   "mutations": [
+    {
+     "file": "omni_prod/agentic_repair.py",
+     "old": "system, schema = _SYSTEM + _PRESERVE, _OFFSET_SCHEMA",
+     "new": "system, schema = _SYSTEM, _OFFSET_SCHEMA"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheRepairerKeepsTheDesign::test_it_is_told_to_keep_the_design_and_given_the_rule_of_the_finding"
+   ],
+   "expect_failed": [
+    "test_it_is_told_to_keep_the_design_and_given_the_rule_of_the_finding"
+   ]
+  },
+  {
+   "id": "DS2",
+   "what": "a read always starts at the beginning",
+   "mutations": [
+    {
+     "file": "omni_prod/agentic_repair.py",
+     "old": "whole, text = len(text), text[start:]",
+     "new": "whole, text = len(text), text"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheRepairerKeepsTheDesign::test_it_reads_past_sixty_thousand_characters"
+   ],
+   "expect_failed": [
+    "test_it_reads_past_sixty_thousand_characters"
+   ]
+  },
+  {
+   "id": "DS3",
+   "what": "the screenshots never reach the model",
+   "mutations": [
+    {
+     "file": "omni_prod/agentic_repair.py",
+     "old": "ensure_ascii=False), max_tokens=2000, images=tuple(images),",
+     "new": "ensure_ascii=False), max_tokens=2000,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheRepairerKeepsTheDesign::test_the_screenshots_are_looked_at_once_and_what_to_keep_is_told"
+   ],
+   "expect_failed": [
+    "test_the_screenshots_are_looked_at_once_and_what_to_keep_is_told"
+   ]
+  },
+  {
+   "id": "DS4",
+   "what": "the worker installs nothing on a free page",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    _keep_design(engine, engine.repairer, gateway)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheFlag::test_the_worker_installs_it_on_a_free_page_only"
+   ],
+   "expect_failed": [
+    "test_the_worker_installs_it_on_a_free_page_only"
+   ]
+  },
+  {
+   "id": "DS5",
+   "what": "pictures of another version are shown",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if visual.last_shots_repository != web_files(repository):\n            return ()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheFlag::test_the_worker_installs_it_on_a_free_page_only"
+   ],
+   "expect_failed": [
+    "test_the_worker_installs_it_on_a_free_page_only"
+   ]
+  },
+  {
+   "id": "DS6",
+   "what": "the stronger repair runs without the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if not vars(core).get('design_safe_repair'):\n        return\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheFlag::test_the_worker_installs_it_on_a_free_page_only"
+   ],
+   "expect_failed": [
+    "test_the_worker_installs_it_on_a_free_page_only"
+   ]
+  },
+  {
+   "id": "DS7",
+   "what": "another account gets the paid half",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    return bool(pricing.owner_account(account_id))\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheFlag::test_off_by_default_owner_only_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "DS8",
+   "what": "removed sections are not measured",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_loss.py",
+     "old": "    out += [f'the section \"{s}\" was removed' for s in gone if not named(s)]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheLossIsMeasured::test_a_flattened_page_is_named_thing_by_thing"
+   ],
+   "expect_failed": [
+    "test_a_flattened_page_is_named_thing_by_thing"
+   ]
+  },
+  {
+   "id": "DS9",
+   "what": "the gate keeps no first version",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            self.record['design_first'] = measure(repository)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheLossIsMeasured::test_the_gate_keeps_the_first_version_it_saw"
+   ],
+   "expect_failed": [
+    "test_the_gate_keeps_the_first_version_it_saw"
+   ]
+  },
+  {
+   "id": "DS10",
+   "what": "the design is never checked after the review",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        return stage.restore_design(core, result)\n",
+     "new": "        return result\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheReviewStageRunsThem::test_the_design_check_runs_after_the_review_on_a_free_page"
+   ],
+   "expect_failed": [
+    "test_the_design_check_runs_after_the_review_on_a_free_page"
+   ]
+  },
+  {
+   "id": "DS11",
+   "what": "a loss goes back without the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if not lost or not getattr(core, 'design_safe_repair', False):\n",
+     "new": "        if not lost:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::ALostDesignGoesBackOnce::test_without_the_flag_the_loss_is_only_recorded"
+   ],
+   "expect_failed": [
+    "test_without_the_flag_the_loss_is_only_recorded"
+   ]
+  },
+  {
+   "id": "DS12",
+   "what": "an answer that restores nothing is adopted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            return '' if len(still) < len(lost) else 'the answer restored nothing of the lost design'\n",
+     "new": "            return ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::ALostDesignGoesBackOnce::test_an_answer_that_restores_nothing_is_not_adopted"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_restores_nothing_is_not_adopted"
+   ]
+  },
+  {
+   "id": "DS13",
+   "what": "a refused return is dropped with no correction",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "                if not adopted:\n                    adopted, candidate, new_report = self._correct(core, spec, verdict, result)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::TheReviewStageRunsThem::test_a_refused_design_return_is_corrected_in_the_worker_job_before_it_is_dropped"
+   ],
+   "expect_failed": [
+    "test_a_refused_design_return_is_corrected_in_the_worker_job_before_it_is_dropped"
+   ]
+  },
+  {
+   "id": "DS14",
+   "what": "the correction is not told what the gates said",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "*self.failures_for(verdict), *verdict.get('gate_failures', ())",
+     "new": "*self.failures_for(verdict),"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::ARefusedReturnIsCorrectedOnce::test_the_developer_gets_its_version_back_with_what_the_gates_said"
+   ],
+   "expect_failed": [
+    "test_the_developer_gets_its_version_back_with_what_the_gates_said"
+   ]
+  },
+  {
+   "id": "DS15",
+   "what": "a correction without the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        if refused is None or not getattr(core, 'design_safe_repair', False) or self.corrected:\n",
+     "new": "        if refused is None or self.corrected:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_design_safe_repair.py::ARefusedReturnIsCorrectedOnce::test_without_the_flag_there_is_no_correction"
+   ],
+   "expect_failed": [
+    "test_without_the_flag_there_is_no_correction"
+   ]
+  }
+ ]
+}

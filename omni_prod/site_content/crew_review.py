@@ -59,6 +59,7 @@ from ..stage_routing import begin_repair_round
 _LOG = logging.getLogger(__name__)
 SCHEMA = '148ai.design_review_shots/1'
 ACCEPTANCE_ID = 'CREW-REVIEW'
+DESIGN_LOSS_ID = 'DESIGN_LOSS'
 MAX_RETURNS = 2                    # the owner's brief for PR 2: at most two returns to the builder
 MAX_CORRECTIONS = 1                # per look: one correction of an answer the guard refused, then ReviewFailed('schema')
 MAX_CALLS = (MAX_RETURNS + 1) * (1 + MAX_CORRECTIONS)          # 6
@@ -489,6 +490,8 @@ def failures_for(verdict: dict) -> list:
 class ReviewStage:
     failures_for = staticmethod(failures_for)          # what a finding says to the developer; the free game's returns (game_free/picture_returns.py) say it for a game
 
+    corrected = False                 # one correction of a refused return a build (_correct)
+
     def __init__(self, gateway):
         from ..attempt_ledger import TaskTaggedGateway
         self.routed = gateway
@@ -565,7 +568,7 @@ class ReviewStage:
                 if verdict['verdict'] == 'pass':
                     record['status'] = 'passed'
                     break
-                if len(record['returns']) >= MAX_RETURNS:
+                if sum(1 for r in record['returns'] if not r.get('correction')) >= MAX_RETURNS:
                     record.update(status='returns_exhausted',
                                   note=f'{MAX_RETURNS} returns made; the last version that passed every gate ships with '
                                        f'these findings open')
@@ -583,6 +586,8 @@ class ReviewStage:
                     _LOG.warning('SITE_CREW_REVIEW_STOPPED money_budget: %s', broke)
                     break
                 adopted, candidate, new_report = self._return(core, spec, repo, verdict, result)
+                if not adopted:
+                    adopted, candidate, new_report = self._correct(core, spec, verdict, result)
                 if not adopted:
                     record['status'] = 'revision_rejected'
                     _LOG.warning('SITE_CREW_REVIEW_REVISION_REJECTED %s', record['returns'][-1].get('rejected'))
@@ -602,13 +607,76 @@ class ReviewStage:
         record.update(calls=self.reviewer.calls, cost_usd=str(self.reviewer.spent()),
                       screenshots_taken=len(record['screenshots']), result='replaced' if replaced else 'unchanged',
                       shipped=_sha(repo))
-        if not replaced:
+        return _replaced(result, repo, report) if replaced else result
+
+    def _correct(self, core, spec, verdict: dict, result):
+        """One correction of a design return the gates refused (OMNI_SITE_DESIGN_SAFE_REPAIR=owner, a free page, once a
+        build): the developer gets its refused version back with what the gates said and the design findings, and the
+        correction passes the whole chain or nothing changes."""
+        refused = self.__dict__.pop('refused', None)
+        if refused is None or not getattr(core, 'design_safe_repair', False) or self.corrected:
+            return False, None, None
+        out_of_time = getattr(core, 'out_of_time', None)
+        if (callable(out_of_time) and out_of_time()) or self.no_budget_for_return(core):
+            self.record['returns'][-1]['correction_skipped'] = 'no time or budget left'
+            return False, None, None
+        self.corrected = True
+        candidate, observed = refused
+        before = len(self.record['returns'])
+        answer = self._return(core, spec, candidate, {**verdict, 'gate_failures': observed}, result)
+        for entry in self.record['returns'][before:]:
+            entry['correction'] = True
+        return answer
+
+    def restore_design(self, core, result):
+        """On a free page: what the shipping version lost of the first version's design that no finding asked for is
+        recorded; with OMNI_SITE_DESIGN_SAFE_REPAIR=owner it goes back to the developer ONCE, and the answer is adopted
+        only when it passes the whole chain and loses less. No gate is loosened; the version that passed ships otherwise."""
+        from . import full_page
+        from .design_loss import losses, measure
+        report = getattr(result, 'report', None)
+        if getattr(getattr(core, 'site_route', None), 'reason', None) != full_page.REASON \
+                or getattr(result, 'status', None) != 'ready' or not getattr(report, 'passed', False):
             return result
-        if dataclasses.is_dataclass(result):
-            return dataclasses.replace(result, repository=repo, report=report, full_failures=())
-        out = type(result)(**vars(result))
-        out.repository, out.report = repo, report
-        return out
+        first = (getattr(getattr(core, 'full_page', None), 'record', None) or {}).get('design_first')
+        if first is None:
+            self.record['design_loss'] = {'status': 'NOT_MEASURED', 'reason': 'this run did not see the first version'}
+            return result
+        asked = [f.message for fs in (getattr(core, 'round_failures', None) or {}).values() for f in fs]
+        asked += [f"{x['visible_text']} {x['problem']} {x['change']}"
+                  for look in self.record.get('looks') or () for x in look['findings']]
+        asked = '\n'.join(asked)
+        repo = dict(result.repository)
+        lost = losses(first, measure(repo), asked)
+        note = self.record['design_loss'] = {'status': 'MEASURED', 'lost': lost, 'sent_back': False}
+        if not lost or not getattr(core, 'design_safe_repair', False):
+            return result
+        _LOG.warning('SITE_DESIGN_LOSS count=%s first=%s', len(lost), lost[0])
+        out_of_time = getattr(core, 'out_of_time', None)
+        broke = 'no time left' if callable(out_of_time) and out_of_time() else self.no_budget_for_return(core)
+        if broke:
+            note['not_sent'] = broke
+            return result
+
+        def less(candidate) -> str:
+            still = losses(first, measure(candidate), asked)
+            note['after'] = still
+            return '' if len(still) < len(lost) else 'the answer restored nothing of the lost design'
+        self.record.setdefault('returns', [])
+        before = len(self.record['returns'])
+        try:
+            adopted, candidate, new_report = self._return(core, result.spec, repo, {'lost': lost}, result, accept=less)
+        except ReturnFailed as exc:
+            note['failed'] = f'{exc.reason}: {exc}'[:300]
+            return result
+        finally:
+            self.__dict__.pop('refused', None)
+            for entry in self.record['returns'][before:]:
+                entry['design_loss'] = note['sent_back'] = True
+        if not adopted:
+            return result
+        self.record.update(result='replaced', shipped=_sha(candidate))
+        return _replaced(result, candidate, new_report)
 
     def no_budget_for_return(self, core) -> str:
         """Why the build's budget holds no further return; '' = it does. Asked on the owner's full page builds only."""
@@ -621,7 +689,7 @@ class ReviewStage:
         """Why the build has no time left to verify the revision the developer just wrote; '' = verify it. The site crew has no such rule."""
         return ''
 
-    def _return(self, core, spec, repo: dict, verdict: dict, result):
+    def _return(self, core, spec, repo: dict, verdict: dict, result, *, accept=None):
         """One return to the developer: (adopted, candidate, its report). The candidate passes the whole chain or is not
         adopted. Raises ReturnFailed when the developer or the chain raises (a control exception propagates).
 
@@ -641,7 +709,11 @@ class ReviewStage:
         index = int(getattr(result, 'repair_rounds', 0) or 0) + n     # the round index of its snapshot (round evidence)
         seen = self.__dict__.setdefault('verified', set())             # fingerprints of the versions verified so far
         seen.add(_fingerprint(repo))
-        failures = [f.__dict__ for f in self.failures_for(verdict)]
+        if 'lost' in verdict:
+            failures = [f.__dict__ for f in _lost_design(verdict['lost'])]
+        else:
+            failures = [f.__dict__ for f in (*self.failures_for(verdict), *verdict.get('gate_failures', ()))]
+        self.__dict__.pop('refused', None)
         transform = getattr(core, 'repository_transform', None)
         if transform is not None and hasattr(transform, 'redact_text'):
             failures = [{k: transform.redact_text(v) if isinstance(v, str) else v for k, v in f.items()} for f in failures]
@@ -707,7 +779,8 @@ class ReviewStage:
             entry.update(spent=self._ledger_since(mark))
             raise ReturnFailed('verification_error', f'{type(exc).__name__}: {exc}'[:300]) from exc
         observed = core._observed_failures(new)
-        core._snapshot(index, candidate, new, 'passed' if new.passed else 'discarded', observed)
+        unwanted = accept(candidate) if accept is not None and new.passed else ''
+        core._snapshot(index, candidate, new, 'passed' if new.passed and not unwanted else 'discarded', observed)
         entry.update(to_sha256=_sha(candidate), gates_passed=bool(new.passed), spent=self._ledger_since(mark))
         if not new.passed:
             _restore(state)
@@ -715,8 +788,29 @@ class ReviewStage:
                 f'{f.acceptance_id}: {f.message}'[:200] for f in observed[:8])
             entry['gate_failures'] = sorted({f.acceptance_id for f in observed})
             entry['evidence'] = 'restored to the version that ships'
+            self.refused = (candidate, observed)
+            return False, None, None
+        if unwanted:
+            _restore(state)
+            entry.update(rejected=unwanted, evidence='restored to the version that ships')
             return False, None, None
         return True, candidate, new
+
+
+def _replaced(result, repo: dict, report):
+    if dataclasses.is_dataclass(result):
+        return dataclasses.replace(result, repository=repo, report=report, full_failures=())
+    out = type(result)(**vars(result))
+    out.repository, out.report = repo, report
+    return out
+
+
+def _lost_design(lost: list) -> list:
+    from ..autonomous_core import AcceptanceFailure
+    return [AcceptanceFailure(DESIGN_LOSS_ID, f'the design lost something no check asked you to remove: {what}',
+                              'Put it back as it was in the first version of the page. Keep every check passing: fix what '
+                              'a check refused another way; never the words, facts, prices or behaviour.')
+            for what in lost]
 
 
 def _fingerprint(repo: dict) -> str:
@@ -781,7 +875,17 @@ def run(engine, result, *, resumed_stage: str | None = None):
     stage = getattr(core, 'site_crew_review', None)
     if not isinstance(stage, ReviewStage):
         return result
-    return stage.run(core, result, resumed_stage=resumed_stage)
+    result = stage.run(core, result, resumed_stage=resumed_stage)
+    if resumed_stage == 'finished':
+        return result
+    try:
+        return stage.restore_design(core, result)
+    except Exception as exc:      # the check's own defect: said, never a crash of a build that passed its gates
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)
+        stage.record['design_loss'] = {'status': 'FAILED', 'reason': f'{type(exc).__name__}: {exc}'[:300]}
+        _LOG.error('SITE_DESIGN_LOSS_FAILED %s: %s', type(exc).__name__, str(exc)[:300])
+        return result
 
 
 def report(core) -> dict | None:

@@ -1223,6 +1223,9 @@ class FullPageGate:
         findings = [f'{p} is written by the platform and was changed' for p, texts in sorted(allowed.items())
                     if repository.get(p) not in texts]
         findings += check(repository, self.canon, self.platform_pictures() if self.platform_pictures else None)
+        if 'design_first' not in self.record:     # the design as first written: what repairs may not silently lose
+            from .design_loss import measure
+            self.record['design_first'] = measure(repository)
         from .render import PAGE
         html = repository.get(PAGE)
         if self.canon.get('pages'):           # what is judged once for the whole site reads every page

@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .model_gateway import ANTHROPIC_EFFORT_LEVELS
 
@@ -98,6 +98,20 @@ def repair_stage(later: str) -> Stage:
     efforts = ((SONNET_5_6, FIRST_REPAIR_EFFORT),) + (((OPUS_5_6, LATER_REPAIR_EFFORT_5_6),) if later == OPUS_5_6 else ())
     return Stage(first=(SONNET_5_6, SONNET, OPUS), model_effort=efforts,
                  after=tuple(dict.fromkeys((later, OPUS, SONNET))), escalate_after=1, max_tokens_floor=8000)
+
+
+def boost_first_repair(gateway) -> bool:
+    """OMNI_SITE_DESIGN_SAFE_REPAIR=owner on a free page (the caller decides): the FIRST repair round goes to the later
+    rounds' model, and a repair call with pictures goes to a model with vision evidence. Only this build's plan changes.
+    False = no stage plan is bound: the normal routing stays."""
+    plan = getattr(gateway, 'stage_plan', None)
+    if plan is None:
+        return False
+    stage = plan.stages['repair']
+    first = tuple(dict.fromkeys(stage.after[:1] + stage.first))
+    gateway.stage_plan = replace(plan, stages={**plan.stages, 'repair': replace(
+        stage, first=first, image_models=(SONNET, GEMINI_FLASH))})
+    return True
 
 
 MEASUREMENT_PLAN: dict[str, Stage] = {

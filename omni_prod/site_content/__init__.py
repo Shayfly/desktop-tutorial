@@ -264,6 +264,27 @@ def full_page_takes(account_id, palette: str, prompt: str, *, outline: bool) -> 
     return SP.kind_for_request(palette, Fx.customer_text(prompt), outline=outline)[0] == SP.LANDING
 
 
+DESIGN_SAFE_REPAIR_FLAG = 'OMNI_SITE_DESIGN_SAFE_REPAIR'
+DESIGN_SAFE_REPAIR_MODES = ('off', 'owner')
+
+
+def design_safe_repair_mode() -> str:
+    """OMNI_SITE_DESIGN_SAFE_REPAIR: off | owner (default off). Any other value raises; never a silent default."""
+    value = os.environ.get(DESIGN_SAFE_REPAIR_FLAG, 'off').strip().lower()
+    if value not in DESIGN_SAFE_REPAIR_MODES:
+        raise ValueError(f'{DESIGN_SAFE_REPAIR_FLAG} must be one of {DESIGN_SAFE_REPAIR_MODES}, not {value!r}')
+    return value
+
+
+def design_safe_repair_on(account_id) -> bool:
+    """The paid half of keeping a free page's design while it is repaired (a stronger first repair, a look at the
+    screenshots, a return for a lost design, one correction of a rejected return): the owner's account only."""
+    if design_safe_repair_mode() != 'owner':
+        return False
+    from .. import pricing
+    return bool(pricing.owner_account(account_id))
+
+
 DESIGN_LANGUAGE_FLAG = 'OMNI_SITE_DESIGN_LANGUAGE'
 DESIGN_LANGUAGE_MODES = ('off', 'owner')
 
@@ -695,6 +716,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     language = (crew or crew_code) and design_language_mode() == 'owner'     # ... and a bad OMNI_SITE_DESIGN_LANGUAGE value, for the crew's builds only
     owner_ceiling = page_writer_owner_ceiling(_account(request))     # ... and a bad OMNI_SITE_PAGE_WRITER_CEILING value
     full_page_mode()                                                  # ... and a bad OMNI_SITE_FULL_PAGE value
+    design_safe_repair_mode()                                         # ... and a bad OMNI_SITE_DESIGN_SAFE_REPAIR value
     from ..site_motion import site_motion_enabled
     motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
@@ -708,6 +730,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
         from . import full_page
         if route.reason == full_page.REASON:        # before the crew wraps the architect, which wraps this one
             full_page.install(engine, prompt=prompt, route=route)
+            core.design_safe_repair = design_safe_repair_on(_account(request))
         if crew_code:
             # the code builder: the crew is its first stage (crew_stage.py), wrapped around the architect before any
             # install below wraps it
