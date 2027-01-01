@@ -428,6 +428,12 @@
       if (im && pm && role !== pm[0] && sheetImgs[pm[0]]) {      // a pose picture of a role with sheets: it also leaves the action track (a new action after a jump starts from its first frame), and has the standing body's size and middle
         walkFrame(pm[0], x, y, o, 'still'); var pb = poseBody(pm[0], role);
         if (pb) { im.bbox = pb.box; try { return window.StudioArt.sprite(c, im, x, y, h * pb.k, o); } finally { delete im.bbox; } } }
+      // Games plan 1ב (2026-12-30): a role with Google's motions whose state has no video of its own (its idle was refused, a move it never had) stood in its whole picture: the
+      // empty margin Google leaves round the figure made it smaller than in its motions and lifted it off the ground (measured in Chromium: 130 px against the walk's 182, feet 40 px
+      // above it). A motion's figure is h tall with its feet on y (drawMotion: src_h / ref_h); the standing picture is drawn the same, by its figure. Only a game with motions (the
+      // owner's video flag, OMNI_GAME_VIDEO) reaches it.
+      if (im && motionImgs[role] && !(o && o.center)) { var fb = figureBox(im); if (fb) { im.bbox = { x: fb.x * im.naturalWidth, y: fb.y * im.naturalHeight, w: fb.w * im.naturalWidth, h: fb.h * im.naturalHeight };
+        try { return window.StudioArt.sprite(c, im, x, y, h, o); } finally { delete im.bbox; } } }
       if (im && PHONE) return drawStill(c, role, im, x, y, h, o);
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
