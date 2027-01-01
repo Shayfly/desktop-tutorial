@@ -6,6 +6,9 @@
   "tests/test_game_free_motion_browser.py"
  ],
  "controls": [
+  {"id": "G24-1", "what": "a walk and a run keep 12 frames of their cycle", "mutations": [{"file": "omni_prod/game_motion.py", "old": "    if cycle and motion in GAIT_MOTIONS and asked_frames is None:", "new": "    if False:"}], "targets": ["tests/test_game_motion.py::test_a_walk_and_a_run_take_24_frames_of_their_cycle_and_play_them_in_the_seconds_12_took"], "expect_failed": ["test_a_walk_and_a_run_take_24_frames_of_their_cycle_and_play_them_in_the_seconds_12_took[walk-24]", "test_a_walk_and_a_run_take_24_frames_of_their_cycle_and_play_them_in_the_seconds_12_took[run-36]"]},
+  {"id": "G24-2", "what": "24 frames at the old speed: the cycle takes twice as long", "mutations": [{"file": "omni_prod/game_motion.py", "old": "        fps = fps if asked_fps else max(1, round(fps * more / frames))", "new": "        fps = fps"}], "targets": ["tests/test_game_motion.py::test_a_walk_and_a_run_take_24_frames_of_their_cycle_and_play_them_in_the_seconds_12_took"], "expect_failed": ["test_a_walk_and_a_run_take_24_frames_of_their_cycle_and_play_them_in_the_seconds_12_took[walk-24]", "test_a_walk_and_a_run_take_24_frames_of_their_cycle_and_play_them_in_the_seconds_12_took[run-36]"]},
+  {"id": "G24-3", "what": "an idle takes 24 frames too", "mutations": [{"file": "omni_prod/game_motion.py", "old": "GAIT_MOTIONS = frozenset({'walk', 'run'})", "new": "GAIT_MOTIONS = frozenset({'walk', 'run', 'idle'})"}], "targets": ["tests/test_game_motion.py::test_an_idle_keeps_12_frames_of_its_cycle"], "expect_failed": ["test_an_idle_keeps_12_frames_of_its_cycle"]},
   {
    "id": "GV2",
    "what": "a video that does not move is accepted as a motion",

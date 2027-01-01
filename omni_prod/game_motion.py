@@ -74,6 +74,8 @@ CYCLE_MEDIAN_SHARE = 0.7             # and it is a real dip: the difference at t
 RUN_PLAY_FPS = 18                     # a run's cycle is played faster than a walk's
 DOWN_SHARE = 0.6                     # a get-up was down when the figure's height fell to this share of the standing one (ESTIMATE)
 CYCLE_PLAY_FPS = 12                  # a cycle is played at the pace of the game (about a second), not at the slow pace Google drew it at
+GAIT_MOTIONS = frozenset({'walk', 'run'})      # the owner, 2026-12-31: a walk's and a run's cycle are taken at GAIT_CYCLE_FRAMES, played twice as fast, so the cycle lasts as long as before
+GAIT_CYCLE_FRAMES = 24
 STRIKE_MOTIONS = frozenset({'strike-a', 'strike-b', 'attack', 'special'})      # and a role's own move
 HIT_SHARE = 0.975                    # the frame of the hit: the first where the reach is this share of the farthest
 MOTION_FRAMES = MOTION_MIN_FRAMES    # kept for callers that ask for a fixed number
@@ -673,9 +675,14 @@ def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int 
             start = next(i for i, f in enumerate(decoded) if f is usable[0])
             decoded[start:start + len(usable)] = usable = [_recolour(f, change) for f in usable]
     span = per * len(usable)                           # seconds the picked frames cover: the motion plays at this speed, not faster
+    asked_frames, asked_fps = frames, fps
     frames = min(frames or (MOTION_CYCLE_FRAMES if cycle else MOTION_MIN_FRAMES if pingpong else min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND)))), len(usable))
     fps = fps or (RUN_PLAY_FPS if cycle and motion == 'run' else None)
     fps = fps or (CYCLE_PLAY_FPS if cycle else MOTION_MIN_FRAMES if pingpong else max(1, round(frames / span)))
+    if cycle and motion in GAIT_MOTIONS and asked_frames is None:      # the owner, 2026-12-31: 24 frames of a walk or a run, at the fps that keeps the cycle's seconds (12 at 12 -> 24 at 24; a run 12 at 18 -> 24 at 36)
+        more = min(GAIT_CYCLE_FRAMES, len(usable))
+        fps = fps if asked_fps else max(1, round(fps * more / frames))
+        frames = more
     picked = _pick(usable, frames)
     keyed = []
     for i, f in enumerate(picked):
