@@ -1552,6 +1552,7 @@ class VisualQAExecutor:
         self.design_critic = None          # design_review.DesignCritic, installed per build (2026-11-09)
         self.extra_enforce = frozenset()   # rules one build blocks on besides the host's (site_content/full_page.py)
         self.full_page_review = True       # False on a game: OMNI_REVIEW_FULL_PAGE is for a site's pages, a game has one canvas
+        self.every_page = False            # True on a free design site of several pages: the reviewers see every page
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
         self.last_overview_shots = None    # a one-page site: the whole page in one picture per viewport (brief_judge)
@@ -1741,6 +1742,9 @@ class VisualQAExecutor:
             full = None
             if full_page_mode() == 'on':
                 # the whole site for the reviewers, only on a round this check passed (every picture is a browser run)
+                full = self._whole_site(repository, run)
+                self.last_full_shots = full
+            elif self.every_page:       # a free design site of several pages: its reviewers see every page, flag or not
                 full = self._whole_site(repository, run)
                 self.last_full_shots = full
             critic = self.design_critic

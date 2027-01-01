@@ -1,0 +1,11 @@
+{
+  "kind": "deletion",
+  "path": "omni_prod/site_content/design_brief.py",
+  "deleted_sha256": "7935eecaee3abb93e548e4c24d3a413b92b73cbc15d4ce899fdcce76aadf927e",
+  "reason": "validate takes most_sections and validate_site takes a multi-page branch; both default to what was there",
+  "pr": "site-free-pages",
+  "author": "Claude Code",
+  "reviewer": "shai",
+  "reviewed_at": "2026-12-31",
+  "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-31 in chat: asked to approve signing the 6 records of PR #1091 and merging it with the flag off, he answered yes"
+}

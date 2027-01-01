@@ -319,6 +319,7 @@ class PreviewReadyExecutor:
         # The full page route (site_content.full_page) sets this to its page's path: its fixed server serves that file as
         # it is, so the checks read the whole of it, not the first SERVED_CUT characters the smoke prints.
         self.whole_page = None
+        self.other_pages = ()          # a free design site of several pages: they are read with the home page (full_page.py)
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -364,6 +365,9 @@ class PreviewReadyExecutor:
                     self.last_pages['/'], full_length=len(served) if isinstance(served, str) else None)}
             if self.whole_page and self.last_pages and isinstance(repository.get(self.whole_page), str):
                 self.last_pages = {**self.last_pages, '/': repository[self.whole_page]}
+            if self.other_pages and self.last_pages:
+                self.last_pages = {**self.last_pages, **{f'/{name}': repository[f'public/{name}'] for name in self.other_pages
+                                                         if isinstance(repository.get(f'public/{name}'), str)}}
             return report
         self.last_pages = None
         self.last_smoke = {'status': 'FAIL'}
